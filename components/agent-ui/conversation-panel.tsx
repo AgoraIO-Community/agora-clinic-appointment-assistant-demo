@@ -76,15 +76,12 @@ export function ConversationPanel({
   const following = useRef(true);
   const userScrolling = useRef(false);
   const displayedMessages: TranscriptMessage[] =
-    messages.length === 0 && !agentRun
+    messages.length === 0 && !agentRun && voiceState === 'connecting'
       ? [
           {
             id: 'conversation-placeholder',
             role: 'agent',
-            text:
-              voiceState === 'connecting'
-                ? 'Connecting…'
-                : 'Describe your IT issue to get started.',
+            text: 'Connecting…',
           },
         ]
       : messages;
