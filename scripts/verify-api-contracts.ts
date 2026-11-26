@@ -286,8 +286,9 @@ async function verifyRealTokenLifetimes() {
     assert(typeof authorization === 'string' && authorization.startsWith('agora token='), 'SDK request must use server-only Agora token auth');
     inspect(path.endsWith('/join') ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length));
     if (path.endsWith('/join')) {
-      const body = JSON.parse(String(init?.body)) as { properties: { token: string } };
+      const body = JSON.parse(String(init?.body)) as { properties: { token: string; llm: { max_history: number } } };
       inspect('agent-rtc-rtm', body.properties.token);
+      assert(body.properties.llm.max_history === 50, 'SDK join payload must keep a conversation history limit of 50');
       return Response.json({ agent_id: 'expiry-regression-agent', state: 'RUNNING' });
     }
     assert(path.endsWith('/leave'), 'Unexpected SDK network request in offline expiry regression: ' + path);

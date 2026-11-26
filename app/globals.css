@@ -993,7 +993,7 @@ button:disabled {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.clinic-summary > div:nth-child(3) { grid-column: 1 / -1; }
+.clinic-summary-address { grid-column: 1 / -1; }
 .clinic-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .clinic-summary dt { color: var(--muted-foreground); font-size: 0.8125rem; }
 .clinic-summary dd { overflow-wrap: anywhere; }

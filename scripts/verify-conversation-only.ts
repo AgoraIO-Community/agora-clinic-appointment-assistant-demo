@@ -59,7 +59,9 @@ async function main() {
     const actual = captured as unknown as Agent;
     assert.equal(actual.advancedFeatures?.enable_tools, true);
     const tools = actual.llm?.tools ?? [];
-    assert.deepEqual(tools.map((tool) => tool.function.name), ['search_clinic_schedule', 'book_clinic_appointment', 'verify_demo_front_desk']);
+    assert.deepEqual(tools.map((tool) => tool.function.name), [
+      'search_clinic_schedule', 'book_clinic_appointment', 'check_clinic_booking', 'show_clinic_front_desk', 'verify_demo_front_desk',
+    ]);
     for (const tool of tools) {
       assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');
       assert.equal(tool.server.headers?.Authorization, 'Bearer ' + result.clinicSession);

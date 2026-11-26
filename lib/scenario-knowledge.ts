@@ -5,19 +5,19 @@ export const SCENARIO_KNOWLEDGE = {
   "timezone": "America/New_York",
   "address": "120 Maple Street, Boston, MA 02110, United States",
   "parking": "Free parking behind the clinic. Step-free access is available at the main entrance.",
-  "policy": "Routine adult office visits and follow-up visits are available by appointment. Prescription, test-result and billing questions need the clinic team. This assistant cannot place emergency calls or transfer to a person.",
+  "policy": "Adult care and Pediatrics each offer initial and follow-up visits. Prescription, test-result and billing questions need the clinic team. This assistant cannot place emergency calls or transfer to a person.",
   "doctors": [
     {
       "name": "Dr. Maya Bennett",
-      "specialty": "Family medicine for adults"
+      "department": "Adult care"
     },
     {
       "name": "Dr. Daniel Brooks",
-      "specialty": "Internal medicine for adults"
+      "department": "Adult care"
     },
     {
       "name": "Dr. Sofia Patel",
-      "specialty": "Pediatrics"
+      "department": "Pediatrics"
     }
   ],
   "source": {
@@ -26,10 +26,9 @@ export const SCENARIO_KNOWLEDGE = {
     "scope": "General clinic information only; no patient records, schedules or clinical assessment are included."
   },
   "timeZone": "America/New_York",
-  "specialtyGuide": {
-    "familyMedicine": "Routine adult primary care and follow-up questions.",
-    "internalMedicine": "Routine adult internal-medicine visit questions.",
-    "pediatrics": "Routine visit questions for children under eighteen. Exact suitability and appointment acceptance need the clinic team."
+  "departmentGuide": {
+    "adult": "Adult care handles general outpatient appointments for adults.",
+    "pediatrics": "Pediatrics handles general outpatient appointments for children under eighteen."
   },
   "preparation": [
     "A short description of the visit goal and questions",

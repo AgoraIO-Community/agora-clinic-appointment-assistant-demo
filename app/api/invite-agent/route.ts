@@ -17,6 +17,7 @@ import { createClinicSession } from '@/lib/clinic-booking';
 
 // agentUid identifies the AI in the RTC channel and shares its default with the client.
 const agentUid = String(DEFAULT_AGENT_UID);
+const MAX_CONVERSATION_HISTORY = 50;
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
       instructions: getScenarioPrompt(scenario.id, bookingEnabled),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
-      maxHistory: 50,
+      maxHistory: MAX_CONVERSATION_HISTORY,
       // VAD controls how the agent detects the start and end of a user's turn.
       turnDetection: {
         config: {
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest) {
           model: RUNTIME_PROFILE.reasoning.model,
           greetingMessage: scenario.greeting,
           failureMessage: 'Please wait a moment.',
-          maxHistory: 15,
+          maxHistory: MAX_CONVERSATION_HISTORY,
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
           params: {
             max_tokens: 1024,
@@ -137,7 +138,7 @@ export async function POST(request: NextRequest) {
         //   model: 'gpt-4o-mini',
         //   greetingMessage: scenario.greeting,
         //   failureMessage: 'Please wait a moment.',
-        //   maxHistory: 15,
+        //   maxHistory: MAX_CONVERSATION_HISTORY,
         //   maxTokens: 1024,
         //   temperature: 0.7,
         //   topP: 0.95,

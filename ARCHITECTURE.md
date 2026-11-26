@@ -36,9 +36,9 @@ Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CER
 
 The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. Existing appointments use a fictional demo record check and go to the front desk for changes.
 
-For new bookings, confirm the visit type before searching the clinic-local schedule. The API filters out excluded times and reports whether returned openings match the request. Explicit confirmation precedes booking. The service rechecks the last offer and availability before reserving the opening. Repeated confirmation returns the same booking reference.
+For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-The browser reads the server-confirmed receipt using the booking session token. The calendar link opens a prefilled event, and the user records the result with **I added it** or **Skip**. The conversation then shows the appointment summary.
+The browser reads booking progress and the final receipt using the session token. The receipt includes a booking reference and visit preparation. If a caller provided a callback number, the summary shows its last four digits. In Google Calendar the user can save a prefilled event. The conversation shows the appointment summary after the user selects **I added it** or **Skip**. Verified callers with existing appointments can find the sample front desk details in the conversation.
 
 ## Token lifetime compatibility
 
