@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import type { InspectionSnapshot } from '@/lib/inspection';
 import type { RTMClient } from 'agora-rtm';
+import type { ConversationPanelProps } from '@/components/agent-ui/conversation-panel';
 
 export interface AgoraTokenData {
   token: string;
@@ -24,6 +25,8 @@ export interface AgentResponse {
   agent_id: string;
   create_ts: number;
   state: string;
+  clinicSession?: string;
+  bookingEnabled?: boolean;
 }
 
 export interface AgoraRenewalTokens {
@@ -38,8 +41,10 @@ export interface ConversationComponentProps {
   rtmClient: RTMClient;
   onTokenWillExpire: (uid: string) => Promise<AgoraRenewalTokens>;
   onEndConversation: () => void | Promise<void>;
+  onBuild: import('react').MouseEventHandler<HTMLButtonElement>;
   startupError?: string;
   feedback?: ReactNode;
+  clinicReceipt?: ConversationPanelProps['agentRun'];
   onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;
 }

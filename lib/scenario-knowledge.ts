@@ -5,7 +5,7 @@ export const SCENARIO_KNOWLEDGE = {
   "timezone": "America/New_York",
   "address": "120 Maple Street, Boston, MA 02110, United States",
   "parking": "Free parking behind the clinic. Step-free access is available at the main entrance.",
-  "policy": "General consultations and follow-up visits only. Prescription, test-result and billing questions need the clinic team. This assistant cannot send messages, place emergency calls or transfer to a person.",
+  "policy": "Routine adult office visits and follow-up visits are available by appointment. Prescription, test-result and billing questions need the clinic team. This assistant cannot place emergency calls or transfer to a person.",
   "doctors": [
     {
       "name": "Dr. Maya Bennett",

@@ -23,15 +23,15 @@ const questions = [
   },
   {
     "question": "Are the clinic and appointment times real?",
-    "answer": "Agora Family Clinic and its clinicians are fictional examples. Opening hours and clinician descriptions are configured reference material, not live availability. This demo cannot access patient records or book, reschedule or cancel an appointment."
+    "answer": "Agora Family Clinic and its schedule are fictional. You can book an appointment in the fictional schedule, add it to Google Calendar, and review the summary in the conversation. Contact the clinic front desk for changes or cancellations."
   },
   {
     "question": "Can I get medical advice or emergency help here?",
-    "answer": "This demo provides general clinic information, not diagnosis, prescriptions or test interpretation. For a possible emergency, call 911 or seek emergency care directly. The assistant cannot contact a clinician or emergency service on your behalf."
+    "answer": "The assistant can answer general questions about the clinic and help you prepare for a visit. For a possible emergency, call 911 or seek emergency care directly. The assistant cannot contact a clinician or emergency service on your behalf."
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Tell the assistant which detail to correct, ask it to repeat or clarify an answer, or request a verbal recap. Details are used within the current conversation; this demo does not save business results or remember them across sessions."
+    "answer": "Yes. Tell the assistant which detail to correct before confirming an appointment. The conversation shows the booked details after confirmation."
   },
   {
     "question": "What if my microphone does not work?",

@@ -101,10 +101,12 @@ export default function ConversationComponent({
   rtmClient,
   onTokenWillExpire,
   onEndConversation,
+  onBuild,
   ending = false,
   sessionTimeRemaining = 600,
   startupError,
   feedback,
+  clinicReceipt,
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
@@ -691,11 +693,11 @@ export default function ConversationComponent({
             className="demo-session-timer"
             data-urgent={sessionTimeRemaining <= 60}
             role="timer"
-            aria-label="Demo ends in"
+            aria-label="Session ends in"
             aria-live="off"
             title="This session ends automatically after 10 minutes."
           >
-            Demo ends in {Math.floor(sessionTimeRemaining / 60).toString().padStart(2, '0')}:
+            Session ends in {Math.floor(sessionTimeRemaining / 60).toString().padStart(2, '0')}:
             {(sessionTimeRemaining % 60).toString().padStart(2, '0')}
           </span>
           {sessionTimeRemaining <= 60 && (
@@ -722,6 +724,7 @@ export default function ConversationComponent({
             agentUID={agentUID}
             state={voiceState}
             hidden={!conversationOpen}
+            agentRun={clinicReceipt}
           />
           {!conversationOpen ? (
             <div className="demo-hidden-transcript">
@@ -751,6 +754,7 @@ export default function ConversationComponent({
           conversationId="scenario-transcript"
           onToggleVoice={handleMicToggle}
           onEnd={handleEndConversation}
+          onBuild={onBuild}
           onToggleConversation={() => setConversationOpen((open) => !open)}
           devices={
             <MicrophoneSelector localMicrophoneTrack={localMicrophoneTrack} />

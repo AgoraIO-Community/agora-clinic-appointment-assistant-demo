@@ -1,6 +1,6 @@
 'use client';
 
-import { ConversationPanel } from './agent-ui/conversation-panel';
+import { ConversationPanel, type ConversationPanelProps } from './agent-ui/conversation-panel';
 import type { VoiceState } from './status';
 import { getScenarioPresentation } from '@/lib/presentation';
 
@@ -16,6 +16,7 @@ type Props = {
   agentUID: string;
   state?: VoiceState;
   hidden?: boolean;
+  agentRun?: ConversationPanelProps['agentRun'];
 };
 
 export function QuickstartTranscriptPanel({
@@ -24,6 +25,7 @@ export function QuickstartTranscriptPanel({
   agentUID,
   state = 'ready',
   hidden,
+  agentRun,
 }: Props) {
   const messages = currentInProgressMessage
     ? [...messageList, currentInProgressMessage]
@@ -35,6 +37,7 @@ export function QuickstartTranscriptPanel({
       pending={!!currentInProgressMessage}
       voiceState={state}
       hidden={hidden}
+      agentRun={agentRun}
       className="demo-conversation"
       messages={messages.map((message) => ({
         id: `${message.uid}-${message.turn_id ?? message.createdAt ?? 'current'}`,

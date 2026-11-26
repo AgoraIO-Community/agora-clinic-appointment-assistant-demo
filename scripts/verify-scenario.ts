@@ -7,8 +7,9 @@ assert.equal(config.id, "05-medical-triage-booking");
 assert.equal(getScenarioPresentation().id, config.id);
 for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) assert.ok(config[key]);
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
-assert.match(getScenarioPrompt(), /# First-version boundary/);
-assert.match(getScenarioPrompt(), /No business data lookup/);
+assert.match(getScenarioPrompt(), /Voice booking tools are unavailable/);
+assert.match(getScenarioPrompt(config.id, true), /ask first whether it is a routine adult office visit or a follow-up visit/);
+assert.match(getScenarioPrompt(config.id, true), /wait for a clear yes/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 
