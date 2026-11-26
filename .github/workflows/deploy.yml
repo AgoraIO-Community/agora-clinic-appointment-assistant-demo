@@ -116,6 +116,7 @@ jobs:
         id: publish
         run: |
           deployment_url=$(vercel deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN" \
+            --env CLINIC_TOOL_BASE_URL=https://agora-clinic-appointment-assistant.vercel.app \
             --meta "sourceCommit=$GITHUB_SHA" --meta "sourceRepo=$GITHUB_REPOSITORY")
           echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
       - name: Check the deployed page and server runtime

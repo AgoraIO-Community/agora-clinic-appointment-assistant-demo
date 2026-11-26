@@ -1,3 +1,48 @@
 import type { LlmTool } from 'agora-agents';
+import { CLINIC_DEPARTMENTS, VISIT_TYPES } from './clinic-schedule';
 
-export function getScenarioTools(): LlmTool[] { return []; }
+export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] {
+  if (!baseUrl || !session) return [];
+  const url = new URL('/api/clinic', baseUrl);
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new Error('CLINIC_TOOL_BASE_URL must be a public HTTPS origin.');
+  }
+
+  function tool(action: string, name: string, description: string, properties: Record<string, unknown>): LlmTool {
+    const required = Object.keys(properties);
+    return {
+      type: 'function',
+      function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
+      server: {
+        method: 'POST', url: url.href,
+        headers: { Authorization: 'Bearer ' + session, 'Content-Type': 'application/json' },
+        body: { action, ...Object.fromEntries(required.map((key) => [key, '{{args.' + key + '}}'])) },
+      },
+    };
+  }
+
+  const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
+  const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
+  return [
+    tool('search', 'search_clinic_schedule', 'Find openings after confirming the department and visit type. If matches is false, options are alternatives.', {
+      department, visitType,
+      date: { type: 'string', description: 'Clinic-local YYYY-MM-DD or empty for next available date' },
+      period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
+      preferredTime: { type: 'string', description: 'Clinic-local HH:mm or empty for no exact preference' },
+      avoidTimes: { type: 'array', items: { type: 'string' }, description: 'Clinic-local HH:mm times to exclude. Use [] when none.' },
+    }),
+    tool('book', 'book_clinic_appointment', 'Submit the selected opening only after the caller confirms the appointment details.', {
+      department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
+      patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
+      phone: { type: 'string', description: 'Optional sample callback number in local or international format. Pass an empty string if the caller skips it.' },
+      confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation' },
+    }),
+    tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
+      slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
+    }),
+    tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
+    tool('front_desk', 'verify_demo_front_desk', 'Verify the sample record before discussing an existing appointment. Never collect real identifiers.', {
+      demoRecord: { type: 'string' }, lastName: { type: 'string' },
+    }),
+  ];
+}

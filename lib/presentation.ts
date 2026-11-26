@@ -5,7 +5,7 @@ export const presentation: ScenarioPresentation = {
   "id": "05-medical-triage-booking",
   "name": "Clinic Appointment Assistant",
   "purpose": "Clinic questions and visit planning",
-  "summary": "Ask clinic questions and discuss appointment needs through a voice conversation.",
+  "summary": "Ask about the clinic or book an appointment by voice.",
   "featuresHeading": "In this conversation",
   "features": [
     {
@@ -14,7 +14,7 @@ export const presentation: ScenarioPresentation = {
     },
     {
       "emoji": "🎙️",
-      "title": "Appointment needs discussion"
+      "title": "Appointment booking"
     },
     {
       "emoji": "📝",
@@ -27,7 +27,7 @@ export const presentation: ScenarioPresentation = {
     "Next.js"
   ],
   "startLabel": "Talk to clinic reception",
-  "boundaryShort": "Conversation only. No patient lookup, appointment changes, medical records or diagnosis.",
+  "boundaryShort": "Fictional clinic and schedule. Use sample information only.",
   "outcomes": [
     {
       "id": "helpful",

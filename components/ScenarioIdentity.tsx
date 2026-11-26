@@ -57,7 +57,7 @@ export function ScenarioIdentity({
           <p>{scenario.purpose}</p>
         </div>
       </div>
-      <nav className="demo-header-actions" aria-label="Demo tools">
+      <nav className="demo-header-actions" aria-label="Assistant tools">
         <DialogTrigger asChild>
           <Button
             variant="ghost"

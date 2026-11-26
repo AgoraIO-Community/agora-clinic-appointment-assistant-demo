@@ -22,9 +22,9 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 ## Features
 
 - **Clinic information:** ask about configured hours, location, specialties, and access.
-- **Plan a visit:** tell the assistant who the visit is for and when you’d prefer to come.
+- **Book a demo visit:** confirm the visit type, choose an available time, and confirm your selection.
 - **Visit preparation:** ask what information and questions to prepare for the actual clinic.
-- **Request recap:** summarize preferences or a requested appointment change to confirm with clinic staff.
+- **Appointment summary:** add the confirmed visit to Google Calendar or skip to see the summary in the conversation.
 - **Voice and transcript:** follow reception questions and answers in audio and text.
 
 ## Tech Stack
@@ -120,7 +120,7 @@ flowchart TB
   Reference[Bundled scenario reference] -->|Prompt context| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Conversation behavior is prompt-driven; no live business system is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and keeps bookings in memory. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
@@ -136,7 +136,7 @@ Ask about clinic services, visit preparation, or how to describe your appointmen
 
 ### Why do I still need to contact the clinic?
 
-The assistant helps organize a request but cannot check appointment slots or book, change, or cancel a visit. Opening hours are not appointment availability. Ask for a recap to confirm with clinic staff.
+The assistant can book a fictional visit. Contact the clinic front desk for actual visits, changes or cancellations.
 
 ### Can I ask it about symptoms?
 

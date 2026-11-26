@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
+import { CLINIC_FRONT_DESK } from '@/lib/clinic-schedule';
+
+export const dynamic = 'force-dynamic';
+
+const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const date = /^\d{4}-\d{2}-\d{2}$/;
+
+function response(payload: unknown, status = 200) {
+  return NextResponse.json(payload, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') return response({ error: 'Invalid request.' }, 400);
+  const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+  if (!session) return response({ error: 'The session has expired.' }, 401);
+  if (body.action === 'receipt') return response(getClinicReceipt(session));
+  if (body.action === 'booking_status') {
+    if (typeof body.slotId !== 'string') return response({ error: 'Use the selected appointment time.' }, 400);
+    return response(getClinicBookingStatus(session, body.slotId));
+  }
+  if (body.action === 'front_desk_contact') {
+    showClinicFrontDesk(session);
+    return response({ status: 'contact_front_desk', ...CLINIC_FRONT_DESK });
+  }
+  if (body.action === 'front_desk') {
+    const verified = typeof body.demoRecord === 'string' && typeof body.lastName === 'string' &&
+      body.demoRecord.trim().toUpperCase() === 'DEMO-1042' && body.lastName.trim().toLowerCase() === 'morgan';
+    if (!verified) return response({ status: 'not_verified' });
+    showClinicFrontDesk(session);
+    return response({ status: 'verified', nextStep: 'Contact the front desk about changes or cancellation.', ...CLINIC_FRONT_DESK });
+  }
+  const { department, visitType } = body;
+  if (!validClinicDepartment(department)) return response({ error: 'Choose Adult care or Pediatrics first.' }, 400);
+  if (!validVisitType(visitType)) return response({ error: 'Choose a supported visit type first.' }, 400);
+  if (body.action === 'book') {
+    if (body.confirmed !== true || typeof body.slotId !== 'string') return response({ error: 'Confirm the selected time first.' }, 400);
+    const patientName = typeof body.patientName === 'string' ? body.patientName.trim().replace(/\s+/g, ' ') : '';
+    const enteredPhone = body.phone ?? '';
+    if (patientName.length > 100 || !/\p{L}/u.test(patientName) || /[\r\n]/.test(String(body.patientName))) {
+      return response({ error: 'Provide the patient name before booking.' }, 400);
+    }
+    if (typeof enteredPhone !== 'string') return response({ error: 'Provide a phone number or leave it blank.' }, 400);
+    const trimmedPhone = enteredPhone.trim();
+    const digits = trimmedPhone.replace(/\D/g, '');
+    if (trimmedPhone && (!/^\+?[\d\s().-]+$/.test(trimmedPhone) || !/^\d{4,15}$/.test(digits))) {
+      return response({ error: 'Check the phone number or leave it blank.' }, 400);
+    }
+    const phone = digits ? (trimmedPhone.startsWith('+') ? '+' : '') + digits : undefined;
+    return response(submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone }));
+  }
+  if (body.action !== 'search') return response({ error: 'Unknown action.' }, 400);
+  const { preferredTime, period, avoidTimes } = body;
+  const day = body.date;
+  if (typeof day !== 'string' || (day && !date.test(day)) ||
+      !['any', 'morning', 'afternoon'].includes(period) ||
+      typeof preferredTime !== 'string' || (preferredTime && !time.test(preferredTime)) ||
+      !Array.isArray(avoidTimes) || avoidTimes.length > 24 ||
+      !avoidTimes.every((value) => typeof value === 'string' && time.test(value))) {
+    return response({ error: 'Use a valid date and time preference.' }, 400);
+  }
+  return response(findClinicSlots(session, { department, visitType, date: day, period, preferredTime, avoidTimes }));
+}

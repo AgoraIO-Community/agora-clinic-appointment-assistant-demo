@@ -10,7 +10,7 @@ async function main() {
   const config = getScenarioConfig();
   assert.equal(getScenarioPresentation().id, config.id);
   assert.deepEqual(getScenarioTools(), []);
-  assert.match(getScenarioPrompt(), /conversation-only|No external tools/);
+  assert.match(getScenarioPrompt(), /Voice booking tools are unavailable/);
   const landing = fs.readFileSync('components/LandingPage.tsx', 'utf8');
   assert.doesNotMatch(landing, /api\/scenarios|shopping_session_id|event_session_id|followUpApi|useShopping|useFollowUps/);
 
@@ -19,6 +19,8 @@ async function main() {
   const { POST } = await import('../app/api/invite-agent/route');
   const originalCreate = Agent.prototype.createSession;
   const originalOrigin = process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
+  const originalClinicOrigin = process.env.CLINIC_TOOL_BASE_URL;
+  delete process.env.CLINIC_TOOL_BASE_URL;
   let captured: Agent | null = null;
   let sessionOptions: unknown;
   let starts = 0;
@@ -45,12 +47,33 @@ async function main() {
       assert.deepEqual((sessionOptions as { remoteUids: string[] }).remoteUids, ['voice-user']);
       assert.equal(actual.instructions, getScenarioPrompt(config.id));
     }
-    assert.equal(starts, 2);
+    process.env.CLINIC_TOOL_BASE_URL = 'https://clinic.example.test';
+    const response = await POST(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST',
+      body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'voice-tools-channel' }),
+    }));
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.bookingEnabled, true);
+    assert.equal(typeof result.clinicSession, 'string');
+    const actual = captured as unknown as Agent;
+    assert.equal(actual.advancedFeatures?.enable_tools, true);
+    const tools = actual.llm?.tools ?? [];
+    assert.deepEqual(tools.map((tool) => tool.function.name), [
+      'search_clinic_schedule', 'book_clinic_appointment', 'check_clinic_booking', 'show_clinic_front_desk', 'verify_demo_front_desk',
+    ]);
+    for (const tool of tools) {
+      assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');
+      assert.equal(tool.server.headers?.Authorization, 'Bearer ' + result.clinicSession);
+    }
+    assert.equal(starts, 3);
   } finally {
     Agent.prototype.createSession = originalCreate;
     if (originalOrigin === undefined) delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
     else process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = originalOrigin;
+    if (originalClinicOrigin === undefined) delete process.env.CLINIC_TOOL_BASE_URL;
+    else process.env.CLINIC_TOOL_BASE_URL = originalClinicOrigin;
   }
-  console.log('Conversation-only startup, disabled tools and business-free page passed: ' + config.id);
+  console.log('Voice startup with and without configured clinic tools passed: ' + config.id);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

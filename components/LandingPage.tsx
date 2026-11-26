@@ -10,8 +10,11 @@ import { ConversationWorkspace } from './ConversationWorkspace';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
-import { ConversationPanel } from './agent-ui/conversation-panel';
+import { ConversationPanel, type ConversationPanelProps } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
+import { ClinicReceipt, type CalendarStatus } from './ClinicReceipt';
+import { clinicRequest } from '@/lib/clinic-client';
+import { CLINIC_FRONT_DESK, type Appointment } from '@/lib/clinic-schedule';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
@@ -70,6 +73,11 @@ const SESSION_LIMIT_MS = 10 * 60 * 1000;
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
+  const [clinicSession, setClinicSession] = useState<string>();
+  const [appointment, setAppointment] = useState<Appointment>();
+  const [checkingBooking, setCheckingBooking] = useState(false);
+  const [showFrontDesk, setShowFrontDesk] = useState(false);
+  const [calendarStatus, setCalendarStatus] = useState<CalendarStatus>('pending');
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -103,8 +111,44 @@ export default function LandingPage() {
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
 
+  useEffect(() => {
+    if (!showConversation || !clinicSession) return;
+    const controller = new AbortController();
+    let pending = false;
+    async function checkReceipt() {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await clinicRequest<{ appointment: Appointment | null; checking: boolean; frontDesk: boolean }>(
+          { action: 'receipt' }, clinicSession, controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (result.appointment) {
+          setAppointment(current => current?.reference === result.appointment?.reference ? current : result.appointment ?? undefined);
+        }
+        setCheckingBooking(result.checking);
+        setShowFrontDesk(result.frontDesk);
+      } catch {
+        // A later poll can recover a temporary failure.
+      } finally {
+        pending = false;
+      }
+    }
+    void checkReceipt();
+    const timer = window.setInterval(checkReceipt, 1500);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [showConversation, clinicSession]);
+
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
+    setClinicSession(undefined);
+    setAppointment(undefined);
+    setCheckingBooking(false);
+    setShowFrontDesk(false);
+    setCalendarStatus('pending');
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -167,6 +211,7 @@ export default function LandingPage() {
 
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
+      if (agentData?.bookingEnabled) setClinicSession(agentData.clinicSession);
       setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
       setShowConversation(true);
     } catch (err) {
@@ -277,9 +322,28 @@ export default function LandingPage() {
     };
   }, [showConversation, agoraData, handleEndConversation]);
 
+  const anchor = appointment && ui.inspection.messages.find((message) =>
+    message.role === 'agent' && !message.streaming && (message.createdAt ?? 0) >= appointment.bookedAt - 1000,
+  );
+  const receipt = appointment || checkingBooking || showFrontDesk ? {
+    afterMessageId: anchor ? anchor.id : '',
+    content: <>
+      {checkingBooking ? <p className="clinic-card" role="status">Confirming your appointment…</p> : null}
+      {appointment ? <ClinicReceipt appointment={appointment} status={calendarStatus} setStatus={setCalendarStatus} /> : null}
+      {showFrontDesk ? (
+        <section className="clinic-card" aria-label="Clinic front desk">
+          <h3>Clinic front desk</h3>
+          <p>{CLINIC_FRONT_DESK.phone} (sample number)</p>
+          <p>{CLINIC_FRONT_DESK.hours}</p>
+        </section>
+      ) : null}
+    </>,
+  } : undefined;
+
   return (
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
+      receipt={receipt}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
@@ -287,6 +351,7 @@ export default function LandingPage() {
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={handleEndConversation}
           onBuild={openBuild}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
+          clinicReceipt={receipt}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
     </ScenarioShell>
@@ -312,7 +377,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -323,6 +388,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   buildOpen: boolean;
   onBuildOpenChange: (open: boolean) => void;
   onCloseBuildAutoFocus: (event: Event) => void;
+  receipt?: ConversationPanelProps['agentRun'];
   children: ReactNode;
   business?: ReactNode;
   endedByTimeout?: boolean;
@@ -354,7 +420,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
                 )}
               </div>
             </div>
-            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
+            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" agentRun={receipt} />
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>

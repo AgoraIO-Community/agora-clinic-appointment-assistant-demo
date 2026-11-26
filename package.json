@@ -1,6 +1,6 @@
 {
   "name": "agora-clinic-appointment-assistant-demo",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Handle clinic questions and a complete simulated appointment conversation.",
   "private": true,
   "engines": {
@@ -15,7 +15,7 @@
     "verify:api": "node --import tsx scripts/verify-api-contracts.ts",
     "typecheck": "tsc --noEmit",
     "verify": "pnpm run doctor && pnpm run verify:template && pnpm run lint && pnpm run typecheck && pnpm run verify:api && pnpm run verify:conversation && pnpm run verify:signal && pnpm run verify:inspection && pnpm run verify:scenario && pnpm run build",
-    "verify:scenario": "node --import tsx scripts/verify-scenario.ts",
+    "verify:scenario": "node --import tsx scripts/verify-scenario.ts && node --import tsx scripts/verify-clinic-booking.ts",
     "verify:template": "node scripts/verify-template.mjs",
     "verify:docker": "node scripts/verify-docker.mjs",
     "verify:signal": "node --import tsx scripts/verify-signal-states.ts",
