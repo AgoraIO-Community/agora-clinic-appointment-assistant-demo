@@ -41,25 +41,19 @@ jobs:
 
   deploy:
     needs: verify
+    if: github.repository == 'AgoraIO-Community/agora-clinic-appointment-assistant-demo' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
+      OVERLAY_SHA: 7d2635063569eb0d39cf712196990744380ffaac
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      NEXT_PUBLIC_AGORA_APP_ID: ${{ secrets.NEXT_PUBLIC_AGORA_APP_ID }}
+      NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-clinic-appointment-assistant.vercel.app
+      NEXT_PUBLIC_DEMO_ANALYTICS_CONTENT_SLUG: agora-clinic-appointment-assistant-demo
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check deployment configuration
-        run: |
-          for name in VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TOKEN NEXT_PUBLIC_AGORA_APP_ID; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing Actions configuration: $name"
-              exit 1
-            fi
-          done
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -67,80 +61,84 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - name: Fetch private build overlay
+        env:
+          DEPLOY_KEY: ${{ secrets.RECIPES_DEPLOY_SSH_KEY }}
+        run: |
+          test -n "$DEPLOY_KEY"
+          umask 077
+          key_file=$(mktemp "$RUNNER_TEMP/recipes-key.XXXXXX")
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key_file"
+          known_hosts="$RUNNER_TEMP/recipes-known-hosts"
+          printf '%s\n' '[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$known_hosts"
+
+          overlay="$RUNNER_TEMP/recipes-overlay"
+          git init --quiet "$overlay"
+          GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts -i $key_file" \
+            git -C "$overlay" fetch --quiet --depth=1 \
+              ssh://git@ssh.github.com:443/AgoraIO-Community/recipes-demo-deploy.git "$OVERLAY_SHA"
+          git -C "$overlay" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$overlay" rev-parse HEAD)" = "$OVERLAY_SHA"
+      - name: Apply and verify build overlay
+        run: |
+          overlay="$RUNNER_TEMP/recipes-overlay"
+          if ! {
+            node "$overlay/scripts/apply-overlay.mjs" "$GITHUB_WORKSPACE" &&
+            node --import "$overlay/scripts/resolve-typescript.mjs" --test "$overlay/scripts/analytics.test.ts"
+          } > "$RUNNER_TEMP/recipes-overlay.log" 2>&1; then
+            echo "::error::Private build overlay verification failed"
+            exit 1
+          fi
+      - name: Verify Demo
+        run: |
+          printf 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\n' > .env.local
+          if ! { pnpm install --frozen-lockfile && pnpm run verify; } > "$RUNNER_TEMP/recipes-verify.log" 2>&1; then
+            echo "::error::Demo verification failed"
+            exit 1
+          fi
+          mv .env.local "$RUNNER_TEMP/recipes-demo-verify.env"
+          mv .next "$RUNNER_TEMP/recipes-demo-verify-next"
       - name: Install Vercel CLI
         run: npm install --global vercel@58.4.4
-      - name: Configure local project settings without pulling environment
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const config = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const settings = { nodeVersion: pkg.engines.node, rootDirectory: null };
-          for (const key of ['framework', 'buildCommand', 'devCommand', 'installCommand', 'outputDirectory']) {
-            if (config[key] !== undefined) settings[key] = config[key];
-          }
-          fs.mkdirSync('.vercel', { recursive: true });
-          fs.writeFileSync('.vercel/project.json', JSON.stringify({
-            projectId: process.env.VERCEL_PROJECT_ID,
-            orgId: process.env.VERCEL_ORG_ID,
-            projectName: pkg.name,
-            settings,
-          }, null, 2));
-          NODE
-      - name: Build production output
-        run: vercel build --prod --standalone --token="$VERCEL_TOKEN"
-      - name: Check that prebuilt output is self-contained
-        run: |
-          node <<'NODE'
-          const assert = require('node:assert/strict');
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const root = fs.realpathSync('.vercel/output');
-          let functions = 0;
-          for (const entry of fs.readdirSync(root, { recursive: true })) {
-            const file = path.join(root, entry);
-            if (fs.lstatSync(file).isSymbolicLink()) {
-              const target = fs.realpathSync(file);
-              assert.ok(target === root || target.startsWith(root + path.sep), `External build symlink: ${entry}`);
-            }
-            if (path.basename(file) !== '.vc-config.json') continue;
-            const config = JSON.parse(fs.readFileSync(file, 'utf8'));
-            assert.equal(Object.keys(config.filePathMap || {}).length, 0, `Unbundled function dependencies: ${entry}; build with --standalone`);
-            if (config.handler) assert.ok(fs.existsSync(path.join(path.dirname(file), config.handler)), `Missing function handler: ${entry}`);
-            functions++;
-          }
-          assert.ok(functions > 0, 'Expected server functions in prebuilt output');
-          console.log(`Verified ${functions} self-contained functions`);
-          NODE
-      - name: Deploy production output
-        id: publish
-        run: |
-          deployment_url=$(vercel deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN" \
-            --env CLINIC_TOOL_BASE_URL=https://agora-clinic-appointment-assistant.vercel.app \
-            --meta "sourceCommit=$GITHUB_SHA" --meta "sourceRepo=$GITHUB_REPOSITORY")
-          echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
-      - name: Check the deployed page and server runtime
+      - name: Build and upload candidate
+        id: candidate
         env:
-          DEPLOYMENT_URL: ${{ steps.publish.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          NEXT_PUBLIC_AGORA_APP_ID: ${{ secrets.NEXT_PUBLIC_AGORA_APP_ID }}
+          NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ${{ secrets.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN }}
         run: |
-          for route in / /api/generate-agora-token; do
-            status=$(curl --fail --silent --show-error --retry 3 --retry-delay 5 --max-time 60 \
-              --output /dev/null --write-out '%{http_code}' "$DEPLOYMENT_URL$route")
-            if [ "$status" != 200 ]; then
-              echo "::error::Unexpected HTTP $status from deployment route $route"
-              exit 1
-            fi
-          done
-      - name: Check the public production page
-        run: curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 60 --output /dev/null https://agora-clinic-appointment-assistant.vercel.app
-      - name: Record deployment
+          overlay="$RUNNER_TEMP/recipes-overlay"
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$NEXT_PUBLIC_AGORA_APP_ID" ] || [ -z "$NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN" ]; then
+            echo "::error::Vercel, Agora and PostHog credentials are required"
+            exit 1
+          fi
+          if ! {
+            node "$overlay/scripts/link-project.mjs" &&
+            vercel build --prod --standalone --token="$VERCEL_TOKEN" &&
+            node "$overlay/scripts/check-output.mjs"
+          } > "$RUNNER_TEMP/recipes-build.log" 2>&1; then
+            echo "::error::Production build or output verification failed"
+            exit 1
+          fi
+          if ! url=$(vercel deploy --prebuilt --prod --skip-domain --yes --token="$VERCEL_TOKEN" \
+            --meta "sourceCommit=$GITHUB_SHA" --meta "sourceRepo=$GITHUB_REPOSITORY" --meta "overlayCommit=$OVERLAY_SHA" \
+            2> "$RUNNER_TEMP/recipes-deploy.log"); then
+            echo "::error::Vercel candidate upload failed"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check candidate
         env:
-          DEPLOYMENT_URL: ${{ steps.publish.outputs.url }}
+          CANDIDATE: ${{ steps.candidate.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS }}
+        run: node "$RUNNER_TEMP/recipes-overlay/scripts/smoke.mjs" "$CANDIDATE" candidate "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"
+      - name: Promote and check production
+        env:
+          CANDIDATE: ${{ steps.candidate.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          {
-            echo '### Clinic Appointment Assistant production deployment'
-            echo "Source revision: $GITHUB_SHA"
-            echo "Deployment: $DEPLOYMENT_URL"
-            echo 'Production: https://agora-clinic-appointment-assistant.vercel.app'
-            echo 'Deployed page and server token endpoint HTTP checks passed. Live voice and model behavior require separate acceptance.'
-          } >> "$GITHUB_STEP_SUMMARY"
+          overlay="$RUNNER_TEMP/recipes-overlay"
+          ORIGIN="$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" SOURCE_SHA="$GITHUB_SHA" SOURCE_REPO="$GITHUB_REPOSITORY" \
+            GITHUB_SHA="$OVERLAY_SHA" node "$overlay/scripts/promote-release.mjs"
+          node "$overlay/scripts/smoke.mjs" "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" production "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"
