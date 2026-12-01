@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from './ui/button';
 import { DialogTrigger } from './ui/dialog';
@@ -76,6 +77,16 @@ export function ScenarioIdentity({
           title="Inspector"
         >
           <span className="demo-tool-label">Inspector</span>
+        </Button>
+        <Button asChild size="sm" variant="outline">
+          <a
+            href="https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="View Recipe (opens in a new tab)"
+          >
+            View Recipe <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+          </a>
         </Button>
       </nav>
     </header>
