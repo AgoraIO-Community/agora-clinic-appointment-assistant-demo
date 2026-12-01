@@ -2,7 +2,8 @@ FROM node:24-alpine AS deps
 WORKDIR /app
 RUN npm install -g pnpm@9.15.9
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+COPY scripts/record-install-time.mjs ./scripts/
+RUN CI=true pnpm install --frozen-lockfile
 
 FROM node:24-alpine AS build
 WORKDIR /app

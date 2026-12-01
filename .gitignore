@@ -72,6 +72,9 @@ web_modules/
 # Yarn Integrity file
 .yarn-integrity
 
+# Local demo installation timestamp
+.agora-demo-install-time
+
 # dotenv environment variable files
 .env*
 .env.development.local

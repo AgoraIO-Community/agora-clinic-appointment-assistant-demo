@@ -1,9 +1,15 @@
+import { readFile } from 'node:fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { RtcTokenBuilder, RtcRole } from 'agora-token';
 import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 
-function generateChannelName(): string {
-  const timestampSeconds = Math.floor(Date.now() / 1000);
+async function generateChannelName(): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const recorded = await readFile('.agora-demo-install-time', 'utf8').catch(() => '');
+  const installedAt = recorded.trim();
+  const timestampSeconds = /^[1-9]\d{9}$/.test(installedAt) && Number(installedAt) <= now
+    ? installedAt
+    : now;
   const random = Math.random().toString(36).substring(2, 8);
   return `top10-clinic-appointment-${timestampSeconds}-${random}`;
 }
@@ -26,7 +32,7 @@ export async function GET(request: NextRequest) {
   const uid = Number.isNaN(parsedUid) || parsedUid <= 0
     ? Math.floor(Math.random() * 9_999_000) + 1000
     : parsedUid;
-  const channelName = searchParams.get('channel') || generateChannelName();
+  const channelName = searchParams.get('channel') || await generateChannelName();
 
   try {
     // console.log('Building RTC+RTM token: uid =', uid, 'channel =', channelName);
