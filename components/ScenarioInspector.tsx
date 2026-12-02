@@ -120,10 +120,13 @@ export function ScenarioInspector({
               <div>
                 <dt>Microphone</dt>
                 <dd>
-                  {snapshot.lifecycle === 'live'
-                    ? snapshot.micEnabled
-                      ? 'On'
-                      : 'Muted'
+                  {snapshot.lifecycle === 'live' && snapshot.microphoneState
+                    ? {
+                        waiting: 'Waiting for access',
+                        unavailable: 'Unavailable',
+                        on: 'On',
+                        muted: 'Muted',
+                      }[snapshot.microphoneState]
                     : 'Not active'}
                 </dd>
               </div>

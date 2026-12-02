@@ -11,6 +11,8 @@ export interface AudioLevelSource {
   getVolumeLevel(): number;
 }
 
+export type MicrophoneState = 'waiting' | 'unavailable' | 'on' | 'muted';
+
 export interface AgentSignalSnapshot {
   state: AgentSignalState;
   micEnabled: boolean;

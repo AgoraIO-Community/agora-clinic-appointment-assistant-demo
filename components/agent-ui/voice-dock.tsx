@@ -11,12 +11,19 @@ import {
 import { GlassSurface } from '@/components/glass-surface';
 import { Status, type VoiceState } from '@/components/status';
 
+import type { MicrophoneState } from '@/lib/agent-signal';
 import { cn } from '@/lib/utils';
+
+const MICROPHONE_COPY: Record<MicrophoneState, string> = {
+  waiting: 'Allow microphone access to speak.',
+  unavailable: 'Microphone unavailable. Check browser permissions.',
+  on: 'Your microphone is on',
+  muted: 'Your microphone is off',
+};
 
 export interface VoiceDockProps {
   state: VoiceState;
-  micEnabled: boolean;
-  disabled?: boolean;
+  microphoneState: MicrophoneState;
   ending?: boolean;
   micPending?: boolean;
   conversationOpen: boolean;
@@ -30,8 +37,7 @@ export interface VoiceDockProps {
 }
 export function VoiceDock({
   state,
-  micEnabled,
-  disabled = false,
+  microphoneState,
   ending = false,
   micPending = false,
   conversationOpen,
@@ -43,6 +49,12 @@ export function VoiceDock({
   devices,
   className,
 }: VoiceDockProps) {
+  const micEnabled = microphoneState === 'on';
+  const micReady = micEnabled || microphoneState === 'muted';
+  const micAction = micReady
+    ? micEnabled ? 'Mute microphone' : 'Unmute microphone'
+    : 'Microphone';
+
   return (
     <GlassSurface
       className={cn('ag-voice-dock', className)}
@@ -55,11 +67,7 @@ export function VoiceDock({
       <div className="ag-dock-copy" role="status">
         <Status state={state} />
         <span className="ag-caption">
-          {ending
-            ? 'Ending session…'
-            : micEnabled
-              ? 'Your microphone is on'
-              : 'Your microphone is off'}
+          {ending ? '" + ending_copy + "' : MICROPHONE_COPY[microphoneState]}
         </span>
       </div>
       <div className="ag-action-row">
@@ -88,9 +96,9 @@ export function VoiceDock({
           <TooltipTrigger asChild>
             <Button
               size="icon"
-              aria-label={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
-              disabled={disabled || ending || micPending || state === 'ended'}
-              aria-pressed={micEnabled}
+              aria-label={micAction}
+              disabled={!micReady || ending || micPending || state === 'ended'}
+              aria-pressed={micReady ? micEnabled : undefined}
               onClick={onToggleVoice}
             >
               {micEnabled ? (
@@ -101,7 +109,7 @@ export function VoiceDock({
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            {micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+            {micAction}
           </TooltipContent>
         </Tooltip>
         <Tooltip>

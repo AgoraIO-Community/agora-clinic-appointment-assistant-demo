@@ -370,7 +370,7 @@ function useScenarioUi() {
   }, []);
   const end = useCallback(() => {
     setActivity({ state: 'ended', micEnabled: false });
-    setInspection(previous => ({ ...previous, lifecycle: 'ended', endedAt: Date.now(), agentState: 'ended', micEnabled: false, transport: 'DISCONNECTED' }));
+    setInspection(previous => ({ ...previous, lifecycle: 'ended', endedAt: Date.now(), agentState: 'ended', microphoneState: null, transport: 'DISCONNECTED' }));
   }, []);
   return { activity, setActivity, inspection, setInspection, outcome, setOutcome, start, end };
 }

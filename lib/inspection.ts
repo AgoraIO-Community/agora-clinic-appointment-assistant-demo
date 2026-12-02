@@ -1,4 +1,4 @@
-import type { AgentSignalState } from './agent-signal';
+import type { AgentSignalState, MicrophoneState } from './agent-signal';
 
 export interface ModuleMetric {
   type: string;
@@ -40,7 +40,7 @@ export interface InspectionSnapshot {
   endedAt: number | null;
   transport: string;
   agentState: AgentSignalState;
-  micEnabled: boolean;
+  microphoneState: MicrophoneState | null;
   metrics: ModuleMetric[];
   turns: TurnMeasurement[];
   events: InspectionEvent[];
@@ -54,7 +54,7 @@ export const EMPTY_INSPECTION: InspectionSnapshot = {
   endedAt: null,
   transport: 'Not started',
   agentState: 'idle',
-  micEnabled: false,
+  microphoneState: null,
   metrics: [],
   turns: [],
   events: [],

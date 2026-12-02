@@ -22,7 +22,7 @@ Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted ag
 
 ## 4. Prerequisites & Configuration
 
-Use Node.js 22+, pnpm 9.15.9 and an Agora project with RTC, Signaling and Conversational AI. Configure `env.local.example` in `.env.local`.
+Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Conversational AI. Configure `env.local.example` in `.env.local`.
 
 | Variable | Required | Exposure |
 | --- | --- | --- |

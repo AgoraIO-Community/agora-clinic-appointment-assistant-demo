@@ -25,7 +25,7 @@ export function ConversationWorkspace({
     inspection.lifecycle === 'starting' ||
     inspection.lifecycle === 'error';
   const copy = SIGNAL_COPY[activity.state];
-  const muted = inspection.lifecycle === 'live' && !activity.micEnabled;
+  const muted = inspection.lifecycle === 'live' && inspection.microphoneState === 'muted';
   const description = muted
     ? activity.state === 'speaking'
       ? 'Unmute to interrupt or reply.'
