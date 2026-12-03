@@ -161,13 +161,30 @@ export function showClinicFrontDesk(session: string) {
   frontDeskRequests.set(session, now + SESSION_MS);
 }
 
-export function lookupClinicAppointment(session: string, lookup?: { reference: string; lastName: string }) {
+type AppointmentLookup = { reference: string; lastName: string } | { patientName: string; date: string; time: string };
+
+function normalizeName(name: string) {
+  return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function lookupClinicAppointment(session: string, lookup?: AppointmentLookup) {
   if (getClinicBookingStatus(session).status === 'pending') return { status: 'booking_pending' } as const;
-  const appointment = lookup ? appointments.get(lookup.reference.trim().toUpperCase()) : selectedAppointment(session);
-  const lastName = appointment?.patientName.split(' ').at(-1)?.normalize('NFKC').toLowerCase();
-  if (!appointment || Date.parse(appointment.endsAt) <= Date.now() ||
-      (lookup && lookup.lastName.trim().normalize('NFKC').toLowerCase() !== lastName)) {
-    return { status: 'not_found' } as const;
+  const now = Date.now();
+  let appointment: Appointment | undefined;
+  if (lookup && 'patientName' in lookup) {
+    const name = normalizeName(lookup.patientName);
+    for (const candidate of appointments.values()) {
+      if (candidate.date !== lookup.date || candidate.time !== lookup.time ||
+          Date.parse(candidate.endsAt) <= now || normalizeName(candidate.patientName) !== name) continue;
+      if (appointment) return { status: 'needs_reference' } as const;
+      appointment = candidate;
+    }
+    if (!appointment) return { status: 'needs_reference' } as const;
+  } else {
+    appointment = lookup ? appointments.get(lookup.reference.trim().toUpperCase()) : selectedAppointment(session);
+    if (!appointment || Date.parse(appointment.endsAt) <= now) return { status: 'not_found' } as const;
+    const lastName = normalizeName(appointment.patientName).split(' ').at(-1);
+    if (lookup && normalizeName(lookup.lastName) !== lastName) return { status: 'not_found' } as const;
   }
   if (selectedAppointment(session)?.reference !== appointment.reference) {
     bookingRequests.delete(session);

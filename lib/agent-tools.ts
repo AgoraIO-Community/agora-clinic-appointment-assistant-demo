@@ -48,6 +48,18 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
     }),
     tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
+    tool('lookup_appointment_by_time', 'lookup_clinic_appointment_by_time', 'Find a single sample appointment using the patient name and the original Boston date and time. If the result needs a reference, ask for the APPT reference and last name.', {
+      input: {
+        type: 'object',
+        properties: {
+          patientName: { type: 'string', description: 'Full sample name used for booking' },
+          date: { type: 'string', description: 'Original appointment date as YYYY-MM-DD in Boston' },
+          time: { type: 'string', description: 'Original appointment time as HH:mm in Boston' },
+        },
+        required: ['patientName', 'date', 'time'],
+        additionalProperties: false,
+      },
+    }),
     tool('lookup_appointment', 'lookup_clinic_appointment', 'Find a previous sample booking using the APPT reference and patient last name. Show the card when found.', {
       input: {
         type: 'object',

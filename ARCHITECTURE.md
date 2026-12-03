@@ -38,7 +38,7 @@ The assistant handles clinic information and administrative visit classification
 
 For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-Sample bookings are indexed by reference. A voice session can select a previous booking using its reference and the patient's sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. Existing records remain available in the same backend process.
+Sample bookings are indexed by reference. A voice session selects a previous booking when the sample patient name and original Boston date and time match one record. If that lookup cannot select a record, use the booking reference and sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. Existing records remain available in the same backend process.
 
 The browser polls the session for booking progress and displays the selected appointment as a card. The card shows the reference, the appointment details and an optional Google Calendar action. A sample callback number is displayed by its last four digits.
 

@@ -133,7 +133,13 @@ async function verifyAppointmentManagement() {
   assert.equal((await call({ action: 'current_appointment' }, returning)).status, 'not_found');
   assert.equal((await call({ ...lookup, input: { ...lookup.input, lastName: 'Wrong' } }, returning)).status, 'not_found');
   assert.equal((await call({ action: 'receipt' }, returning)).appointment, null);
-  assert.equal((await call(lookup, returning)).status, 'found');
+  const byTime = { action: 'lookup_appointment_by_time',
+    input: { patientName: ' alex   TAYLOR ', date: appointment.date, time: appointment.time } };
+  assert.equal((await request(byTime)).status, 401);
+  assert.equal((await request({ ...byTime, input: { ...byTime.input, date: '2026-02-30' } }, returning)).status, 400);
+  assert.equal((await call({ ...byTime, input: { ...byTime.input, patientName: 'Other Sample' } }, returning)).status, 'needs_reference');
+  assert.equal((await call({ action: 'receipt' }, returning)).appointment, null);
+  assert.equal((await call(byTime, returning)).status, 'found');
   assert.equal((await call({ action: 'receipt' }, returning)).appointment.reference, appointment.reference);
 
   const { options: replacements } = await call(searchBody, returning);
@@ -172,7 +178,29 @@ async function verifyAppointmentManagement() {
   const second = (await call({ action: 'receipt' }, returning)).appointment;
   assert.equal(second.department, 'pediatrics');
   assert.notEqual(second.reference, appointment.reference);
+  assert.equal((await call(byTime, fresh)).status, 'needs_reference');
   assert.equal((await call(lookup, fresh)).appointment.id, move.input.slotId);
+
+  const collisionDate = new Date(Date.now() + 7 * 86400000);
+  while (collisionDate.getUTCDay() === 0 || collisionDate.getUTCDay() === 6) {
+    collisionDate.setUTCDate(collisionDate.getUTCDate() + 1);
+  }
+  const collision = { patientName: 'Jordan Demo', date: collisionDate.toISOString().slice(0, 10), time: '14:00' };
+  let reference: string | undefined;
+  for (const department of ['adult', 'pediatrics']) {
+    const bookingSession = createClinicSession();
+    const preferences = { department, visitType: fields.visitType };
+    const { options: matches } = await call({ action: 'search',
+      input: { ...preferences, date: collision.date, preferredTime: collision.time } }, bookingSession);
+    await call({ action: 'book', ...preferences, slotId: matches[0].id, patientName: collision.patientName,
+      confirmed: true }, bookingSession);
+    await setImmediate();
+    reference = (await call({ action: 'receipt' }, bookingSession)).appointment.reference;
+  }
+  const ambiguous = createClinicSession();
+  assert.deepEqual(await call({ action: 'lookup_appointment_by_time', input: collision }, ambiguous), { status: 'needs_reference' });
+  assert.equal((await call({ action: 'receipt' }, ambiguous)).appointment, null);
+  assert.equal((await call({ action: 'lookup_appointment', input: { reference, lastName: 'Demo' } }, ambiguous)).appointment.reference, reference);
 }
 
 verifyScheduling().then(verifyApi).then(verifyAppointmentManagement)

@@ -18,6 +18,19 @@ export async function POST(request: NextRequest) {
   if (!session) return response({ error: 'The session has expired.' }, 401);
   if (body.action === 'receipt') return response(getClinicReceipt(session));
   if (body.action === 'current_appointment') return response(lookupClinicAppointment(session));
+  if (body.action === 'lookup_appointment_by_time') {
+    const { patientName, date: originalDate, time: originalTime } = body.input ?? {};
+    if (typeof patientName !== 'string' || !/\p{L}/u.test(patientName) || patientName.length > 100 ||
+        typeof originalDate !== 'string' || !date.test(originalDate) ||
+        typeof originalTime !== 'string' || !time.test(originalTime)) {
+      return response({ error: 'Provide the sample patient name and original appointment date and time.' }, 400);
+    }
+    const day = new Date(originalDate + 'T00:00:00Z');
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== originalDate) {
+      return response({ error: 'Provide a valid original appointment date.' }, 400);
+    }
+    return response(lookupClinicAppointment(session, { patientName, date: originalDate, time: originalTime }));
+  }
   if (body.action === 'lookup_appointment') {
     const { reference, lastName } = body.input ?? {};
     if (typeof reference !== 'string' || typeof lastName !== 'string' || !reference.trim() || !lastName.trim() ||

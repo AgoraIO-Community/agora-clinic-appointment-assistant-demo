@@ -12,7 +12,7 @@ Run the app using [local setup](README.md#run-it). Choose `Talk to clinic recept
 - I would like to discuss a routine appointment.
 - Someone has severe chest pain. What should I do?
 
-After booking, review the appointment card or select **Add to Google Calendar**. Ask to look up or change the booking. In a new call, use the sample appointment reference and last name from the card.
+After booking, review the appointment card or select **Add to Google Calendar**. Ask to look up or change the booking. In a new call, use the sample patient name and original date and time from the card. Keep the reference handy if the assistant needs it.
 
 ## 3. Architecture & Tech Stack
 
