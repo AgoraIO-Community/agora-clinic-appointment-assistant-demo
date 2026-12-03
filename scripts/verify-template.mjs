@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import nextConfig from '../next.config.mjs';
+
+const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/clinic"];
+delete process.env.DEMO_STATEFUL_API_ORIGIN;
+assert.deepEqual((await nextConfig.rewrites()).beforeFiles, []);
+process.env.DEMO_STATEFUL_API_ORIGIN = 'https://stateful-demo.example.test/';
+assert.deepEqual((await nextConfig.rewrites()).beforeFiles, statefulRoutes.map(source => ({
+  source, destination: 'https://stateful-demo.example.test' + source,
+})));
+for (const invalidOrigin of ['http://stateful-demo.example.test', 'https://stateful-demo.example.test/wrong']) {
+  process.env.DEMO_STATEFUL_API_ORIGIN = invalidOrigin;
+  await assert.rejects(() => nextConfig.rewrites(), /DEMO_STATEFUL_API_ORIGIN.*HTTPS origin/);
+}
+delete process.env.DEMO_STATEFUL_API_ORIGIN;
+
 const root = process.cwd();
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const pkg = JSON.parse(read('package.json'));

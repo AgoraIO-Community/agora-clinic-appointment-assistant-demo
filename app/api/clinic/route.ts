@@ -32,7 +32,11 @@ export async function POST(request: NextRequest) {
     showClinicFrontDesk(session);
     return response({ status: 'verified', nextStep: 'Contact the front desk about changes or cancellation.', ...CLINIC_FRONT_DESK });
   }
-  const { department, visitType } = body;
+  const input = body.action === 'search' && body.input !== undefined ? body.input : body;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return response({ error: 'Invalid request.' }, 400);
+  }
+  const { department, visitType } = input;
   if (!validClinicDepartment(department)) return response({ error: 'Choose Adult care or Pediatrics first.' }, 400);
   if (!validVisitType(visitType)) return response({ error: 'Choose a supported visit type first.' }, 400);
   if (body.action === 'book') {
@@ -52,8 +56,7 @@ export async function POST(request: NextRequest) {
     return response(submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone }));
   }
   if (body.action !== 'search') return response({ error: 'Unknown action.' }, 400);
-  const { preferredTime, period, avoidTimes } = body;
-  const day = body.date;
+  const { date: day = '', preferredTime = '', period = 'any', avoidTimes = [] } = input;
   if (typeof day !== 'string' || (day && !date.test(day)) ||
       !['any', 'morning', 'afternoon'].includes(period) ||
       typeof preferredTime !== 'string' || (preferredTime && !time.test(preferredTime)) ||

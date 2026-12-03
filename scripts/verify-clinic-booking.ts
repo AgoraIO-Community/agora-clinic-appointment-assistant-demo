@@ -61,6 +61,14 @@ async function verifyApi() {
   const clinicSession = createClinicSession();
   assert.equal((await request({ action: 'receipt' }, clinicSession + 'x')).status, 401);
   assert.equal((await request({ action: 'search' }, clinicSession)).status, 400);
+  const flexible = await request({
+    action: 'search', input: { department: 'adult', visitType: 'general_consultation', period: 'afternoon' },
+  }, clinicSession);
+  assert.equal(flexible.status, 200);
+  const afternoons = (await flexible.json()).options;
+  assert.ok(afternoons.length > 0);
+  assert.ok(afternoons.every((slot: { time: string }) => slot.time >= '12:00'));
+  assert.equal((await request({ action: 'search', input: 'invalid' }, clinicSession)).status, 400);
   const liveSearch = { ...search, action: 'search', date: '', preferredTime: '', period: 'any' };
   const { options } = await (await request(liveSearch, clinicSession)).json();
   assert.equal((await request({ ...liveSearch, department: undefined }, clinicSession)).status, 400);

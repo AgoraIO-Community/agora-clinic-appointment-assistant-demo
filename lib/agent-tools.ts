@@ -24,12 +24,19 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
   const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
   const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
   return [
-    tool('search', 'search_clinic_schedule', 'Find openings after confirming the department and visit type. If matches is false, options are alternatives.', {
-      department, visitType,
-      date: { type: 'string', description: 'Clinic-local YYYY-MM-DD or empty for next available date' },
-      period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
-      preferredTime: { type: 'string', description: 'Clinic-local HH:mm or empty for no exact preference' },
-      avoidTimes: { type: 'array', items: { type: 'string' }, description: 'Clinic-local HH:mm times to exclude. Use [] when none.' },
+    tool('search', 'search_clinic_schedule', 'Find openings with the caller’s stated preferences. If matches is false, options are alternatives.', {
+      input: {
+        type: 'object',
+        properties: {
+          department, visitType,
+          date: { type: 'string', description: 'Clinic-local YYYY-MM-DD. Omit to search upcoming days.' },
+          period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
+          preferredTime: { type: 'string', description: 'Clinic-local HH:mm. Omit without an exact preference.' },
+          avoidTimes: { type: 'array', items: { type: 'string' }, description: 'Clinic-local HH:mm times to exclude.' },
+        },
+        required: ['department', 'visitType'],
+        additionalProperties: false,
+      },
     }),
     tool('book', 'book_clinic_appointment', 'Submit the selected opening only after the caller confirms the appointment details.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
