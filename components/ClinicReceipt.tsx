@@ -5,13 +5,8 @@ import { CalendarPlus, CheckCircle2 } from 'lucide-react';
 import { CLINIC_ADDRESS, CLINIC_DEPARTMENTS, CLINIC_NAME, VISIT_TYPES, formatSlot, googleCalendarUrl, type Appointment } from '@/lib/clinic-schedule';
 import { Button } from './ui/button';
 
-export type CalendarStatus = 'pending' | 'added' | 'skipped';
-
-export function ClinicReceipt({ appointment, status, setStatus }: {
-  appointment: Appointment;
-  status: CalendarStatus;
-  setStatus: (status: CalendarStatus) => void;
-}) {
+export function ClinicReceipt({ appointment }: { appointment: Appointment }) {
+  const [status, setStatus] = useState<'pending' | 'added' | 'skipped'>('pending');
   const [copied, setCopied] = useState(false);
   async function copyReference() {
     try {
@@ -35,23 +30,6 @@ export function ClinicReceipt({ appointment, status, setStatus }: {
       </a>
     </Button>
   );
-  if (status === 'pending') {
-    return (
-      <section className="clinic-card" aria-label="Calendar confirmation">
-        <h3>Appointment booked</h3>
-        <p>{formatSlot(appointment)} · {CLINIC_DEPARTMENTS[appointment.department]} · {VISIT_TYPES[appointment.visitType]}</p>
-        <p>{CLINIC_ADDRESS}</p>
-        <dl>{reference}</dl>
-        <p>{preparation}</p>
-        <p>Save the event in Google Calendar, then come back to confirm.</p>
-        <div className="clinic-actions">
-          {calendar}
-          <Button onClick={() => setStatus('added')}>I added it</Button>
-          <Button variant="ghost" onClick={() => setStatus('skipped')}>Skip</Button>
-        </div>
-      </section>
-    );
-  }
   return (
     <article className="clinic-card" aria-label="Appointment summary">
       <h3><CheckCircle2 aria-hidden="true" /> Appointment summary</h3>
@@ -62,13 +40,16 @@ export function ClinicReceipt({ appointment, status, setStatus }: {
         <div><dt>When</dt><dd><time dateTime={appointment.startsAt}>{formatSlot(appointment)}</time></dd></div>
         <div className="clinic-summary-address"><dt>Where</dt><dd>{CLINIC_NAME}<br />{CLINIC_ADDRESS}</dd></div>
         {reference}
-        <div><dt>Google Calendar</dt><dd>{status === 'added' ? 'Added (user confirmed)' : 'Skipped'}</dd></div>
+        {status !== 'pending' ? (
+          <div><dt>Google Calendar</dt><dd>{status === 'added' ? 'Added (user confirmed)' : 'Skipped'}</dd></div>
+        ) : null}
       </dl>
       <p>{preparation}</p>
-      {status === 'skipped' ? (
+      {status !== 'added' ? (
         <div className="clinic-actions">
           {calendar}
           <Button variant="ghost" onClick={() => setStatus('added')}>I added it</Button>
+          {status === 'pending' ? <Button variant="ghost" onClick={() => setStatus('skipped')}>Skip</Button> : null}
         </div>
       ) : null}
     </article>

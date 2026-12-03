@@ -60,7 +60,9 @@ async function main() {
     assert.equal(actual.advancedFeatures?.enable_tools, true);
     const tools = actual.llm?.tools ?? [];
     assert.deepEqual(tools.map((tool) => tool.function.name), [
-      'search_clinic_schedule', 'book_clinic_appointment', 'check_clinic_booking', 'show_clinic_front_desk', 'verify_demo_front_desk',
+      'search_clinic_schedule', 'book_clinic_appointment', 'check_clinic_booking',
+      'show_current_clinic_appointment', 'lookup_clinic_appointment', 'reschedule_clinic_appointment', 'reset_clinic_intake',
+      'show_clinic_front_desk', 'verify_demo_front_desk',
     ]);
     for (const tool of tools) {
       assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');

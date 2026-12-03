@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
+import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, lookupClinicAppointment, rescheduleClinicAppointment, resetClinicIntake, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
 import { CLINIC_FRONT_DESK } from '@/lib/clinic-schedule';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +17,23 @@ export async function POST(request: NextRequest) {
   const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
   if (!session) return response({ error: 'The session has expired.' }, 401);
   if (body.action === 'receipt') return response(getClinicReceipt(session));
+  if (body.action === 'current_appointment') return response(lookupClinicAppointment(session));
+  if (body.action === 'lookup_appointment') {
+    const { reference, lastName } = body.input ?? {};
+    if (typeof reference !== 'string' || typeof lastName !== 'string' || !reference.trim() || !lastName.trim() ||
+        reference.length > 32 || lastName.length > 100) {
+      return response({ error: 'Provide the sample booking reference and last name.' }, 400);
+    }
+    return response(lookupClinicAppointment(session, { reference, lastName }));
+  }
+  if (body.action === 'reschedule') {
+    const { reference, slotId, confirmed } = body.input ?? {};
+    if (confirmed !== true || typeof reference !== 'string' || typeof slotId !== 'string') {
+      return response({ error: 'Confirm the replacement time first.' }, 400);
+    }
+    return response(rescheduleClinicAppointment(session, reference, slotId));
+  }
+  if (body.action === 'reset_intake') return response(resetClinicIntake(session));
   if (body.action === 'booking_status') {
     if (typeof body.slotId !== 'string') return response({ error: 'Use the selected appointment time.' }, 400);
     return response(getClinicBookingStatus(session, body.slotId));

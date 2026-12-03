@@ -47,6 +47,31 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
     }),
+    tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
+    tool('lookup_appointment', 'lookup_clinic_appointment', 'Find a previous sample booking using the APPT reference and patient last name. Show the card when found.', {
+      input: {
+        type: 'object',
+        properties: {
+          reference: { type: 'string', description: 'Sample APPT booking reference' },
+          lastName: { type: 'string', description: 'Sample patient last name' },
+        },
+        required: ['reference', 'lastName'],
+        additionalProperties: false,
+      },
+    }),
+    tool('reschedule', 'reschedule_clinic_appointment', 'Move an open sample appointment to a returned replacement slot after the caller explicitly confirms the change.', {
+      input: {
+        type: 'object',
+        properties: {
+          reference: { type: 'string', description: 'Reference from the current or verified appointment' },
+          slotId: { type: 'string', description: 'Replacement slot ID from the most recent schedule search' },
+          confirmed: { type: 'boolean', description: 'True after the caller confirms the replacement date and time' },
+        },
+        required: ['reference', 'slotId', 'confirmed'],
+        additionalProperties: false,
+      },
+    }),
+    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain available by reference.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
     tool('front_desk', 'verify_demo_front_desk', 'Verify the sample record before discussing an existing appointment. Never collect real identifiers.', {
       demoRecord: { type: 'string' }, lastName: { type: 'string' },

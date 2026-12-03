@@ -34,11 +34,13 @@ Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CER
 
 ## Conversation behavior
 
-The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. Existing appointments use a fictional demo record check and go to the front desk for changes.
+The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. For routine symptoms, the assistant uses the patient's age group and the clinic's supported departments to suggest a starting point. The clinic front desk handles cancellations and clinical questions.
 
 For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-The browser reads booking progress and the final receipt using the session token. The receipt includes a booking reference and visit preparation. If a caller provided a callback number, the summary shows its last four digits. In Google Calendar the user can save a prefilled event. The conversation shows the appointment summary after the user selects **I added it** or **Skip**. Verified callers with existing appointments can find the sample front desk details in the conversation.
+Sample bookings are indexed by reference. A voice session can select a previous booking using its reference and the patient's sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. Existing records remain available in the same backend process.
+
+The browser polls the session for booking progress and displays the selected appointment as a card. The card shows the reference, the appointment details and an optional Google Calendar action. A sample callback number is displayed by its last four digits.
 
 ## Token lifetime compatibility
 

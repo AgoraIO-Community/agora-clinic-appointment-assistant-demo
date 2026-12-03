@@ -9,6 +9,9 @@ for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) asser
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /Can you tell me what feels uncomfortable\?/);
 assert.match(getScenarioPrompt(), /Stop routine intake, scheduling and tool calls/);
+assert.match(getScenarioPrompt(), /A routine cough in a child can start with Pediatrics/);
+assert.match(getScenarioPrompt(), /A routine cough in an adult can start with Adult care/);
+assert.match(getScenarioPrompt(config.id, true), /wait for explicit agreement before calling reschedule_clinic_appointment/);
 assert.match(getScenarioPrompt(), /Voice booking tools are unavailable/);
 assert.match(getScenarioPrompt(config.id, true), /Is the appointment for an adult or a child\?/);
 assert.match(getScenarioPrompt(config.id, true), /Ask about visit type only when it is missing/);

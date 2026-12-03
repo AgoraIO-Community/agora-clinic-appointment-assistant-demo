@@ -12,7 +12,7 @@ Run the app using [local setup](README.md#run-it). Choose `Talk to clinic recept
 - I would like to discuss a routine appointment.
 - Someone has severe chest pain. What should I do?
 
-After booking, select **Add to Google Calendar**. Return to the conversation and choose **I added it** or **Skip** to see the appointment summary.
+After booking, review the appointment card or select **Add to Google Calendar**. Ask to look up or change the booking. In a new call, use the sample appointment reference and last name from the card.
 
 ## 3. Architecture & Tech Stack
 

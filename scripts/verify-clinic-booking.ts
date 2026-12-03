@@ -110,5 +110,71 @@ async function verifyApi() {
   assert.equal((await (await request({ action: 'front_desk_contact' }, other)).json()).status, 'contact_front_desk');
 }
 
-verifyScheduling().then(verifyApi).then(() => console.log('Clinic scheduling, contact validation, conflict recovery and receipt checks passed.'))
+async function verifyAppointmentManagement() {
+  const session = createClinicSession();
+  const returning = createClinicSession();
+  const fields = { department: 'adult', visitType: 'general_consultation' };
+  const searchBody = { action: 'search', input: { ...fields, period: 'afternoon' } };
+  async function call(body: Record<string, unknown>, token = session) {
+    const result = await request(body, token);
+    assert.equal(result.status, 200);
+    return result.json();
+  }
+
+  const { options } = await call(searchBody);
+  const selection = { ...fields, slotId: options[0].id, patientName: 'Alex Taylor', confirmed: true };
+  assert.equal((await call({ action: 'book', ...selection })).status, 'pending');
+  assert.equal((await call({ action: 'reset_intake' })).status, 'booking_pending');
+  await setImmediate();
+  const { appointment } = await call({ action: 'current_appointment' });
+  assert.match(appointment.reference, /^APPT-/);
+
+  const lookup = { action: 'lookup_appointment', input: { reference: appointment.reference.toLowerCase(), lastName: 'Taylor' } };
+  assert.equal((await call({ action: 'current_appointment' }, returning)).status, 'not_found');
+  assert.equal((await call({ ...lookup, input: { ...lookup.input, lastName: 'Wrong' } }, returning)).status, 'not_found');
+  assert.equal((await call({ action: 'receipt' }, returning)).appointment, null);
+  assert.equal((await call(lookup, returning)).status, 'found');
+  assert.equal((await call({ action: 'receipt' }, returning)).appointment.reference, appointment.reference);
+
+  const { options: replacements } = await call(searchBody, returning);
+  assert.ok(replacements.every((slot: { id: string }) => slot.id !== appointment.id));
+  const move = { action: 'reschedule', input: { reference: appointment.reference, slotId: replacements[0].id, confirmed: true } };
+  assert.equal((await request({ ...move, input: { ...move.input, confirmed: false } }, returning)).status, 400);
+  assert.equal((await call(move, createClinicSession())).status, 'not_found');
+  const occupied = createClinicSession();
+  const { options: overlapping } = await call(searchBody, occupied);
+  assert.equal(overlapping[0].id, move.input.slotId);
+  await call({ action: 'book', ...selection, slotId: overlapping[0].id }, occupied);
+  await setImmediate();
+  assert.equal((await call(move, returning)).status, 'slot_taken');
+  assert.equal((await call({ action: 'receipt' }, returning)).appointment.id, appointment.id);
+
+  const { options: available } = await call(searchBody, returning);
+  move.input.slotId = available[0].id;
+  const changed = await call(move, returning);
+  assert.equal(changed.status, 'rescheduled');
+  assert.equal(changed.appointment.reference, appointment.reference);
+  assert.equal(changed.appointment.id, move.input.slotId);
+  assert.deepEqual(await call(move, returning), changed);
+  assert.equal((await call({ action: 'receipt' }, session)).appointment.id, move.input.slotId);
+  const fresh = createClinicSession();
+  assert.equal((await call(searchBody, fresh)).options[0].id, appointment.id);
+
+  assert.equal((await call({ action: 'reset_intake' }, returning)).status, 'ready');
+  assert.equal((await call({ action: 'receipt' }, returning)).appointment, null);
+  assert.equal((await call({ action: 'book', ...selection }, returning)).status, 'pending');
+  await setImmediate();
+  assert.equal((await call({ action: 'booking_status', slotId: selection.slotId }, returning)).status, 'search_again');
+  const newVisit = { department: 'pediatrics', visitType: 'follow_up' };
+  const { options: pediatric } = await call({ action: 'search', input: newVisit }, returning);
+  await call({ action: 'book', ...selection, ...newVisit, slotId: pediatric[0].id }, returning);
+  await setImmediate();
+  const second = (await call({ action: 'receipt' }, returning)).appointment;
+  assert.equal(second.department, 'pediatrics');
+  assert.notEqual(second.reference, appointment.reference);
+  assert.equal((await call(lookup, fresh)).appointment.id, move.input.slotId);
+}
+
+verifyScheduling().then(verifyApi).then(verifyAppointmentManagement)
+  .then(() => console.log('Clinic booking, lookup, rescheduling and restart checks passed.'))
   .catch((error) => { console.error(error); process.exitCode = 1; });

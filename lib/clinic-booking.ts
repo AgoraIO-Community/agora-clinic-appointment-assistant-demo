@@ -7,9 +7,10 @@ const TIMES: Record<ClinicDepartment, readonly string[]> = {
 };
 const APPOINTMENT_MINUTES = 30;
 const SESSION_MS = 60 * 60 * 1000;
-const offeredSlots = new Map<string, { search: SlotSearch; options: Slot[] }>();
+const offeredSlots = new Map<string, { search: SlotSearch; options: Slot[]; previousSlotId?: string }>();
 type PatientContact = { patientName: string; phone?: string };
-const appointments = new Map<string, { receipt: Appointment; phone?: string }>();
+const appointments = new Map<string, Appointment>();
+const selectedAppointments = new Map<string, { reference: string; shownAt: number }>();
 type BookingResult = ReturnType<typeof bookClinicSlot>;
 type PendingBooking = { status: 'pending'; requestId: string };
 type BookingSelection = Pick<SlotSearch, 'department' | 'visitType'> & { slotId: string };
@@ -41,11 +42,21 @@ export function getClinicSession(token: string) {
   return timingSafeEqual(expected, Buffer.from(hash, 'hex')) ? id : null;
 }
 
+function selectedAppointment(session: string) {
+  const reference = selectedAppointments.get(session)?.reference;
+  return reference ? appointments.get(reference) : undefined;
+}
+
+function showAppointment(session: string, appointment: Appointment, now = Date.now()) {
+  selectedAppointments.set(session, { reference: appointment.reference, shownAt: now });
+  frontDeskRequests.delete(session);
+}
+
 function availableSlots(department: ClinicDepartment, now: Date) {
   const dayOne = Date.parse(dateFormatter.format(now) + 'T00:00:00Z');
   const reserved = new Set<string>();
-  for (const [session, { receipt: appointment }] of appointments) {
-    if (Date.parse(appointment.endsAt) <= now.getTime()) appointments.delete(session);
+  for (const [reference, appointment] of appointments) {
+    if (Date.parse(appointment.endsAt) <= now.getTime()) appointments.delete(reference);
     else reserved.add(appointment.id);
   }
 
@@ -86,14 +97,14 @@ export function findClinicSlots(session: string, search: SlotSearch, now = new D
   for (const [id, offer] of offeredSlots) {
     if (!offer.options.some((slot) => Date.parse(slot.startsAt) > now.getTime())) offeredSlots.delete(id);
   }
-  if (options.length) offeredSlots.set(session, { search, options });
+  if (options.length) offeredSlots.set(session, { search, options, previousSlotId: selectedAppointment(session)?.id });
   else offeredSlots.delete(session);
   if (bookingRequests.get(session)?.result.status === 'search_again') bookingRequests.delete(session);
   return { options, matches: matches.length > 0 };
 }
 
 function bookClinicSlot(session: string, { department, visitType, slotId }: BookingSelection, contact: PatientContact, now: Date) {
-  const existing = appointments.get(session)?.receipt;
+  const existing = selectedAppointment(session);
   if (existing) return { status: existing.id === slotId && existing.department === department && existing.visitType === visitType ? 'booked' : 'already_booked', appointment: existing } as const;
   const offer = offeredSlots.get(session);
   const slot = offer?.options.find((option) => option.id === slotId);
@@ -105,7 +116,13 @@ function bookClinicSlot(session: string, { department, visitType, slotId }: Book
     ...slot, visitType, reference: 'APPT-' + randomUUID().slice(0, 8).toUpperCase(),
     bookedAt: now.getTime(), patientName: contact.patientName, phoneLastFour: contact.phone?.slice(-4),
   };
-  appointments.set(session, { receipt: appointment, phone: contact.phone });
+  appointments.set(appointment.reference, appointment);
+  showAppointment(session, appointment, now.getTime());
+  for (const [id, selection] of selectedAppointments) {
+    if (selection.shownAt + SESSION_MS <= now.getTime() || !appointments.has(selection.reference)) {
+      selectedAppointments.delete(id);
+    }
+  }
   offeredSlots.delete(session);
   return { status: 'booked', appointment } as const;
 }
@@ -144,9 +161,58 @@ export function showClinicFrontDesk(session: string) {
   frontDeskRequests.set(session, now + SESSION_MS);
 }
 
+export function lookupClinicAppointment(session: string, lookup?: { reference: string; lastName: string }) {
+  if (getClinicBookingStatus(session).status === 'pending') return { status: 'booking_pending' } as const;
+  const appointment = lookup ? appointments.get(lookup.reference.trim().toUpperCase()) : selectedAppointment(session);
+  const lastName = appointment?.patientName.split(' ').at(-1)?.normalize('NFKC').toLowerCase();
+  if (!appointment || Date.parse(appointment.endsAt) <= Date.now() ||
+      (lookup && lookup.lastName.trim().normalize('NFKC').toLowerCase() !== lastName)) {
+    return { status: 'not_found' } as const;
+  }
+  if (selectedAppointment(session)?.reference !== appointment.reference) {
+    bookingRequests.delete(session);
+    offeredSlots.delete(session);
+  }
+  showAppointment(session, appointment);
+  return { status: 'found', appointment } as const;
+}
+
+export function rescheduleClinicAppointment(session: string, reference: string, slotId: string, now = new Date()) {
+  if (getClinicBookingStatus(session).status === 'pending') return { status: 'booking_pending' } as const;
+  const appointment = selectedAppointment(session);
+  if (!appointment || appointment.reference !== reference.trim().toUpperCase() ||
+      Date.parse(appointment.startsAt) <= now.getTime()) return { status: 'not_found' } as const;
+  if (appointment.id === slotId) return { status: 'rescheduled', appointment } as const;
+  const offer = offeredSlots.get(session);
+  const slot = offer?.options.find(option => option.id === slotId);
+  if (!offer || !slot || offer.previousSlotId !== appointment.id ||
+      offer.search.department !== appointment.department || offer.search.visitType !== appointment.visitType) {
+    return { status: 'search_again' } as const;
+  }
+  if (!availableSlots(appointment.department, now).some(option => option.id === slotId)) {
+    return { status: 'slot_taken', ...findClinicSlots(session, offer.search, now) } as const;
+  }
+  const updated = { ...appointment, ...slot };
+  appointments.set(appointment.reference, updated);
+  showAppointment(session, updated, now.getTime());
+  offeredSlots.delete(session);
+  bookingRequests.delete(session);
+  return { status: 'rescheduled', appointment: updated } as const;
+}
+
+export function resetClinicIntake(session: string) {
+  if (getClinicBookingStatus(session).status === 'pending') return { status: 'booking_pending' } as const;
+  selectedAppointments.delete(session);
+  offeredSlots.delete(session);
+  bookingRequests.delete(session);
+  frontDeskRequests.delete(session);
+  return { status: 'ready' } as const;
+}
+
 export function getClinicReceipt(session: string) {
   return {
-    appointment: appointments.get(session)?.receipt ?? null,
+    appointment: selectedAppointment(session) ?? null,
+    shownAt: selectedAppointments.get(session)?.shownAt,
     checking: getClinicBookingStatus(session).status === 'pending',
     frontDesk: (frontDeskRequests.get(session) ?? 0) > Date.now(),
   };
