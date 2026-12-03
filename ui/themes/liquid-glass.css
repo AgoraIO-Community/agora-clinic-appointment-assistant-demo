@@ -1,0 +1,134 @@
+/* Liquid Glass: translucent surfaces that sample whatever the host puts behind them.
+ * Values live in tokens/liquid-glass.json. Import after ui/styles.css.
+ * Rules target surface roles, so every component — including ones added later —
+ * receives the material without a per-component recipe. */
+/* Local adaptation: the MiSans @font-face imports are omitted because this repository
+ * does not bundle or download font assets; the system fallback applies. */
+
+@scope ([data-ui-theme="liquid-glass"]) to ([data-ui-theme]) {
+  :scope {
+    --ui-glass-frost: blur(var(--ui-material-blur)) saturate(var(--ui-material-saturate));
+    --ui-glass-rim:
+      inset 0 1px 0 var(--ui-material-edge),
+      inset 0 -1px 0 var(--ui-material-low-edge);
+  }
+
+  /* Controls: frosted fill, lit rim, a highlight that follows the pointer. */
+  :scope [data-ui-surface="control"] {
+    border-color: transparent;
+    background:
+      radial-gradient(
+        76% 160% at var(--ui-pointer-x, 30%) var(--ui-pointer-y, -46%),
+        var(--ui-material-light),
+        transparent 68%
+      ),
+      var(--ui-material-control-tint);
+    -webkit-backdrop-filter: var(--ui-glass-frost);
+    backdrop-filter: var(--ui-glass-frost);
+    box-shadow: var(--ui-glass-rim), var(--ui-shadow-control);
+  }
+  :scope [data-ui-surface="action"] {
+    border-color: transparent;
+    background:
+      radial-gradient(
+        76% 160% at var(--ui-pointer-x, 30%) var(--ui-pointer-y, -46%),
+        var(--ui-material-light),
+        transparent 68%
+      ),
+      var(--ui-material-action-tint);
+    color: var(--ui-color-action-fg);
+    -webkit-backdrop-filter: var(--ui-glass-frost);
+    backdrop-filter: var(--ui-glass-frost);
+    box-shadow: var(--ui-glass-rim), var(--ui-shadow-control);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :scope :is(button, [role="combobox"])[data-ui-surface="control"]:hover:not(:disabled) {
+      background:
+        radial-gradient(
+          82% 170% at var(--ui-pointer-x, 30%) var(--ui-pointer-y, -46%),
+          var(--ui-material-light),
+          transparent 72%
+        ),
+        color-mix(in srgb, var(--ui-material-control-tint) 82%, var(--ui-color-surface));
+      color: var(--ui-color-fg);
+    }
+    :scope [data-ui-surface="action"]:hover:not(:disabled) {
+      background:
+        radial-gradient(
+          82% 170% at var(--ui-pointer-x, 30%) var(--ui-pointer-y, -46%),
+          var(--ui-material-light),
+          transparent 72%
+        ),
+        color-mix(in srgb, var(--ui-color-action-hover) 88%, transparent);
+    }
+  }
+  :scope :is([data-ui-surface="control"], [data-ui-surface="action"]):active:not(:disabled) {
+    box-shadow: inset 0 1px 3px var(--ui-material-low-edge);
+  }
+
+  /* Panels and overlays: the larger sheet. Surface supplies --ui-surface-filter
+   * (edge refraction) where the browser can render it; frost is the fallback. */
+  :scope :is([data-ui-surface="panel"], [data-ui-surface="overlay"]) {
+    border-color: transparent;
+    background:
+      radial-gradient(
+        ellipse at var(--ui-pointer-x, 24%) var(--ui-pointer-y, 0%),
+        var(--ui-material-light),
+        transparent 66%
+      ),
+      var(--ui-material-tint);
+    -webkit-backdrop-filter: var(--ui-glass-frost);
+    backdrop-filter: var(--ui-surface-filter, var(--ui-glass-frost));
+    box-shadow: var(--ui-glass-rim), var(--ui-shadow-overlay);
+  }
+  :scope [data-ui-surface="inverse"] {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--ui-color-fg) 86%, transparent);
+    color: var(--ui-color-bg);
+    -webkit-backdrop-filter: var(--ui-glass-frost);
+    backdrop-filter: var(--ui-glass-frost);
+  }
+
+  /* Compact segments sit flush in toolbars; only the selection is glass. */
+  :scope .ui-segments[data-compact] {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  :scope .ui-segment-indicator {
+    background: color-mix(in srgb, var(--ui-color-surface) 78%, transparent);
+    box-shadow: var(--ui-glass-rim), var(--ui-shadow-raised);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :scope [data-ui-surface] {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    :scope :is([data-ui-surface="control"], [data-ui-surface="panel"], [data-ui-surface="overlay"]) {
+      background: var(--ui-color-surface);
+      box-shadow: 0 0 0 1px var(--ui-color-line-strong);
+    }
+    :scope [data-ui-surface="action"] {
+      background: var(--ui-color-action);
+    }
+    :scope [data-ui-surface="inverse"] {
+      background: var(--ui-color-fg);
+    }
+  }
+  @media (forced-colors: active) {
+    :scope [data-ui-surface] {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: Canvas;
+      box-shadow: none;
+      border: 1px solid CanvasText;
+    }
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-ui-theme="liquid-glass"] :is([data-ui-surface="control"], [data-ui-surface="panel"], [data-ui-surface="overlay"]) {
+    background: var(--ui-color-surface);
+  }
+}

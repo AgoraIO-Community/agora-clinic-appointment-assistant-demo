@@ -1,0 +1,80 @@
+.ui-segments {
+  --ui-segment-inset: 4px;
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+  padding: var(--ui-segment-inset);
+  background: var(--ui-color-raised);
+  border-radius: calc(var(--ui-radius-control) + 4px);
+}
+.ui-segments[data-size] {
+  --ui-segment-inset: 0px;
+  padding-inline: 4px;
+}
+.ui-segments[data-compact] {
+  --ui-segment-inset: 0px;
+  padding-inline: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+}
+.ui-segments > button {
+  position: relative;
+  flex: 1;
+  white-space: nowrap;
+  min-height: max(var(--ui-control-size, var(--ui-size-sm)), var(--ui-size-touch));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  padding: 6px 18px;
+  background: transparent;
+  color: var(--ui-color-muted);
+  font-size: var(--ui-text-control);
+  line-height: 20px;
+  cursor: pointer;
+  transition: color var(--ui-duration-fast);
+}
+.ui-segments[data-compact] > button {
+  padding-inline: 12px;
+}
+.ui-segments > button:hover,
+.ui-segments > button[data-state="on"] {
+  color: var(--ui-color-fg);
+}
+.ui-segments[data-wrap] {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ui-segments[data-wrap] > button {
+  flex: none;
+}
+.ui-segments[data-wrap] > button[data-state="on"] {
+  background: var(--ui-color-selected);
+  box-shadow: inset 0 0 0 1px var(--ui-color-line);
+}
+.ui-segment-indicator {
+  position: absolute;
+  left: 0;
+  inset-block: var(--ui-segment-inset);
+  z-index: -1;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-color-selected);
+  box-shadow: var(--ui-shadow-raised);
+  transition:
+    transform var(--ui-duration-standard) var(--ui-ease-enter),
+    width var(--ui-duration-standard) var(--ui-ease-enter);
+}
+.ui-segments[data-compact] .ui-segment-indicator {
+  box-shadow: inset 0 0 0 1px var(--ui-color-line);
+}
+@media (forced-colors: active) {
+  .ui-segment-indicator {
+    border: 1px solid Highlight;
+  }
+  .ui-segments[data-wrap] > button[data-state="on"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}

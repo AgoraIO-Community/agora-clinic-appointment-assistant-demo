@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { IMicrophoneAudioTrack } from 'agora-rtc-react';
 import { Settings, Check } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/ui';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -128,13 +128,8 @@ export function MicrophoneSelector({
     <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       {/* Trigger button for the device list anchored in the in-call control dock. */}
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full w-10 h-10 bg-secondary hover:bg-accent/10 border border-border"
-          title="Select microphone"
-        >
-          <Settings className="h-4 w-4 text-foreground" />
+        <Button icon variant="secondary" aria-label="Select microphone" title="Select microphone">
+          <Settings aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       {/* Device menu: current selection plus all discovered microphones. */}

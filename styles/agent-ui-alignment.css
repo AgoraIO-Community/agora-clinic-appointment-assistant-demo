@@ -1,0 +1,193 @@
+/* Agent UI alignment.
+ * The page always uses the Agent UI Basic theme in dark mode: app/layout.tsx sets data-ui-mode="dark"
+ * on <html>, which selects the Basic dark --ui-* tokens (ui/tokens.css).
+ * Dialogs and drawers use Liquid Glass: components/ui/dialog.tsx wraps them in
+ * [data-ui-theme="liquid-glass"] and marks the panel as data-ui-surface="overlay".
+ * These rules map the older template tokens onto the active --ui-* tokens. They are declared on the root
+ * and again on every themed subtree, so content inside a glass dialog resolves against the glass values.
+ * Load this file last. */
+html.agent-ui-root[data-ui-mode],
+html.agent-ui-root [data-ui-theme] {
+  --background: var(--ui-color-bg);
+  --foreground: var(--ui-color-fg);
+  --card: var(--ui-color-surface);
+  --card-foreground: var(--ui-color-fg);
+  --popover: var(--ui-color-surface);
+  --popover-foreground: var(--ui-color-fg);
+  --secondary: var(--ui-color-raised);
+  --secondary-foreground: var(--ui-color-fg);
+  --muted: var(--ui-color-raised);
+  --muted-foreground: var(--ui-color-muted);
+  --accent: var(--ui-color-raised);
+  --accent-foreground: var(--ui-color-fg);
+  --border: var(--ui-color-line);
+  --input: var(--ui-color-line-strong);
+  --ring: var(--ui-color-focus);
+  --primary: var(--ui-color-action);
+  --primary-foreground: var(--ui-color-action-fg);
+  --primary-hover: var(--ui-color-action-hover);
+  --primary-pressed: var(--ui-color-action);
+  --destructive: var(--ui-color-danger);
+  --success: var(--ui-color-success);
+  --demo-raised: var(--ui-color-raised);
+
+  --radius: var(--ui-radius-control);
+  --radius-group: var(--ui-radius-control);
+  --radius-surface: var(--ui-radius-surface);
+  --radius-sm: var(--ui-radius-control);
+  --radius-md: var(--ui-radius-control);
+  --radius-lg: var(--ui-radius-surface);
+  --radius-xl: var(--ui-radius-overlay);
+
+  /* Basic surfaces are solid; the older glass recipe is turned off outside Liquid Glass dialogs. */
+  --glass-fill: var(--ui-color-surface);
+  --glass-tint: var(--ui-color-surface);
+  --glass-edge: var(--ui-color-line);
+  --glass-highlight: transparent;
+  --glass-light: transparent;
+  --glass-bloom: transparent;
+  --control-glass-fill: var(--ui-color-surface);
+  --control-glass-fill-hover: var(--ui-color-hover);
+  --control-glass-edge: var(--ui-color-line-strong);
+  --control-glass-low-edge: var(--ui-color-line);
+  --control-glass-sheen: transparent;
+}
+
+html.agent-ui-root body {
+  background: var(--ui-color-bg);
+  color: var(--ui-color-fg);
+}
+
+/* Caller turns: a raised fill, as in the Agent UI Conversation Panel. */
+html.agent-ui-root .demo-conversation [data-slot='bubble'][data-variant='tinted'] [data-slot='bubble-content'] {
+  border-color: transparent;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-color-raised);
+  color: var(--ui-color-fg);
+}
+
+/* Glass dialogs: the theme supplies the material; keep the drawer shape and scrim. */
+html.agent-ui-root [data-ui-theme="liquid-glass"] [data-slot='dialog-content'] {
+  border-radius: var(--ui-radius-overlay);
+  color: var(--ui-color-fg);
+}
+html.agent-ui-root [data-ui-theme="liquid-glass"] [data-slot='dialog-overlay'] {
+  background: var(--ui-color-scrim);
+}
+
+/* Density: the Agent UI Basic metrics. Body text 14px at 1.58, controls 40px (32px small),
+ * spacing from the 4px scale. Values come from ui/tokens.css or match the Agent UI Basic components. */
+html.agent-ui-root body {
+  font-size: 0.875rem;
+  line-height: var(--ui-leading-body);
+}
+html.agent-ui-root .demo-header {
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-3) var(--ui-space-6);
+}
+html.agent-ui-root .demo-brand-group {
+  gap: var(--ui-space-4);
+}
+html.agent-ui-root .demo-workspace {
+  padding: var(--ui-space-6);
+}
+html.agent-ui-root .demo-workspace-ready {
+  gap: var(--ui-space-12);
+  padding-block: var(--ui-space-4) var(--ui-space-8);
+}
+html.agent-ui-root .demo-welcome h2 {
+  font-size: var(--ui-text-display);
+  font-weight: var(--ui-weight-heading);
+  letter-spacing: -0.02em;
+}
+html.agent-ui-root .demo-lead {
+  margin-top: var(--ui-space-3);
+  font-size: 0.875rem;
+  line-height: var(--ui-leading-body);
+}
+html.agent-ui-root .demo-welcome-actions {
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-5) 0 var(--ui-space-2);
+}
+html.agent-ui-root .demo-session-heading {
+  margin-bottom: var(--ui-space-3);
+}
+html.agent-ui-root .demo-session-heading h2 {
+  font-size: var(--ui-text-heading);
+  line-height: 1.4;
+  font-weight: var(--ui-weight-heading);
+  letter-spacing: 0;
+}
+
+/* Transcript: Agent UI Conversation Panel metrics. */
+html.agent-ui-root .demo-conversation .ag-transcript {
+  padding: 0;
+}
+html.agent-ui-root .demo-conversation [data-slot='message-scroller-content'] {
+  gap: var(--ui-space-5);
+  padding-block: var(--ui-space-4);
+}
+html.agent-ui-root .demo-conversation [data-slot='message-content'] {
+  gap: var(--ui-space-1);
+}
+html.agent-ui-root .demo-conversation [data-slot='message-header'] {
+  font-size: var(--ui-text-label);
+  line-height: var(--ui-leading-label);
+}
+html.agent-ui-root .demo-conversation [data-slot='bubble-content'] {
+  font-size: 0.875rem;
+  line-height: var(--ui-leading-body);
+}
+html.agent-ui-root .demo-conversation [data-slot='bubble'][data-variant='tinted'] [data-slot='bubble-content'] {
+  padding: 10px var(--ui-space-3);
+}
+
+/* Keep the scroll control below the history when reviewing an ended call. */
+html.agent-ui-root .demo-transcript-navigation {
+  display: contents;
+}
+html.agent-ui-root .demo-session-ended .demo-transcript-navigation {
+  display: none;
+}
+html.agent-ui-root .demo-session-ended .demo-transcript-navigation:has([data-active='true']) {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--ui-space-1);
+}
+html.agent-ui-root .demo-session-ended .demo-transcript-navigation [data-slot='message-scroller-button'] {
+  position: static;
+  translate: none;
+}
+
+/* Voice dock: a compact group centered under the transcript. */
+html.agent-ui-root .demo-dock-host {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--ui-space-3);
+  margin-top: var(--ui-space-2);
+}
+html.agent-ui-root .demo-voice-dock {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+}
+html.agent-ui-root .demo-voice-dock-call {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-inline-start: 0;
+}
+html.agent-ui-root .demo-voice-dock .ui-button[data-muted] {
+  color: var(--ui-color-danger);
+}
+
+@media (max-width: 360px) {
+  html.agent-ui-root .demo-workspace-ready .demo-sidebar {
+    width: 80px;
+  }
+  html.agent-ui-root .demo-workspace-ready .demo-welcome h2 {
+    padding-inline-end: 88px;
+    font-size: 1.75rem;
+  }
+}

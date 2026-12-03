@@ -10,9 +10,11 @@ import type { ScenarioPresentation } from '@/lib/presentation';
 export function ScenarioIdentity({
   scenario,
   onInspect,
+  onFeedback,
 }: {
   scenario: ScenarioPresentation;
   onInspect: () => void;
+  onFeedback: () => void;
 }) {
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -77,6 +79,15 @@ export function ScenarioIdentity({
           title="Inspector"
         >
           <span className="demo-tool-label">Inspector</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onFeedback}
+          aria-label="Share feedback"
+          title="Feedback"
+        >
+          <span className="demo-tool-label">Feedback</span>
         </Button>
         <Button asChild size="sm" variant="outline">
           <a

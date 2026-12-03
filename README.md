@@ -26,6 +26,7 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 - **Visit preparation:** ask what information and questions to prepare for the actual clinic.
 - **Appointment summary:** add the confirmed visit to Google Calendar or skip to see the summary in the conversation.
 - **Voice and transcript:** follow reception questions and answers in audio and text.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
