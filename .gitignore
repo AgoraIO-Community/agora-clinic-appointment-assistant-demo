@@ -74,7 +74,6 @@ web_modules/
 
 # Local demo installation timestamp
 .agora-demo-install-time
-.agora-demo-operation-id
 
 # dotenv environment variable files
 .env*

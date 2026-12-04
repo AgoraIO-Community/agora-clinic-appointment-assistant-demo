@@ -5,6 +5,4 @@ README.md
 .DS_Store
 node_modules
 .agora-demo-install-time
-.agora-demo-operation-id
-.agora/
 *.log 

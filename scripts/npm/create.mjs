@@ -4,8 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-import { saveOperation, startScaffold } from './integration-attribution.mjs';
-
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 try {
@@ -18,7 +16,6 @@ try {
   } else {
     if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Use Node.js 24.');
     if (args.length !== 1 || !args[0] || args[0].startsWith('-')) throw new Error(`Usage: npx ${pkg.name} <directory>`);
-    const operationId = await startScaffold();
     const target = path.resolve(args[0]);
     // Check every existing ancestor so a symlink cannot redirect writes.
     let current = path.parse(target).root;
@@ -48,7 +45,6 @@ try {
       await fs.mkdir(path.dirname(destination), { recursive: true });
       await fs.writeFile(destination, file.bytes, { flag: 'wx', mode: file.mode });
     }
-    if (operationId) await saveOperation(target, operationId);
     console.log(`Created ${target}\n\nNext:\n  cd ${JSON.stringify(args[0])}\n  pnpm install --frozen-lockfile\n  cp env.local.example .env.local\n  # Add your Agora credentials to .env.local.\n  pnpm dev`);
   }
 } catch (error) {

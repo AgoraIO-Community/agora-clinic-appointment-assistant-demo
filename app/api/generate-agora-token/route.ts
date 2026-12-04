@@ -1,4 +1,3 @@
-import { channelCode } from '@/scripts/integration-attribution.mjs';
 import { readFile } from 'node:fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { RtcTokenBuilder, RtcRole } from 'agora-token';
@@ -12,8 +11,7 @@ async function generateChannelName(): Promise<string> {
     ? installedAt
     : now;
   const random = Math.random().toString(36).substring(2, 8);
-  const code = await channelCode();
-  return `top10-clinic-appointment-${timestampSeconds}-${code ? code + '-' : ''}${random}`;
+  return `top10-clinic-appointment-${timestampSeconds}-${random}`;
 }
 
 export async function GET(request: NextRequest) {

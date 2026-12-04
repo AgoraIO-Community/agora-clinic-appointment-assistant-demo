@@ -1,13 +1,12 @@
 {
   "name": "agora-clinic-appointment-assistant-demo",
-  "version": "0.1.8",
+  "version": "0.1.7",
   "description": "Handle clinic questions and a complete simulated appointment conversation.",
   "private": true,
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "pnpm:devPreinstall": "node scripts/record-install-time.mjs --before-dependencies",
     "preinstall": "node scripts/record-install-time.mjs",
     "doctor": "node scripts/doctor.mjs",
     "dev": "next dev --webpack",
