@@ -12,7 +12,18 @@ export function normalizeTranscriptSpacing(text: string): string {
   return text
     .replace(/([.!?])([A-Za-z])/g, '$1 $2')
     .replace(/,([A-Za-z])/g, ', $1')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+// Speech transcripts can concatenate Markdown list items and the question that follows.
+export function formatAssistantTranscript(text: string): string {
+  return text
+    .replace(/(?:\n[ \t]*|[ \t]*)([1-9]\.[ \t]+)(?=\*\*[^*\n])/g, '\n$1')
+    .replace(/(?:\n[ \t]*|[ \t]*)-[ \t]+(?=\*\*[^*\n]+:\*\*)/g, '\n• ')
+    .replace(/\*\*([^*\n]+)\*\*(?=(?:Which|Would|Shall)\b)/g, '$1\n\n')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(\d{1,2}:\d{2}[ \t]+(?:AM|PM))(?=(?:Which|Would|Shall)\b)/g, '$1\n\n')
     .trim();
 }
 

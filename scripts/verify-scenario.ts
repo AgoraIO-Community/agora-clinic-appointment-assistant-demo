@@ -2,6 +2,7 @@ import { getConversationContext } from '../lib/prompt-context';
 import assert from 'node:assert/strict';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
 import { getScenarioPresentation } from '../lib/presentation';
+import { formatAssistantTranscript, normalizeTranscriptSpacing } from '../lib/conversation';
 const config = getScenarioConfig();
 assert.equal(config.id, "05-medical-triage-booking");
 assert.equal(getScenarioPresentation().id, config.id);
@@ -33,3 +34,15 @@ assert.match(getConversationContext('America/Chicago', new Date('2026-07-01T03:3
 assert.match(getConversationContext('America/New_York', new Date('2026-12-31T17:00:00Z')), /2027-01-01 Friday/);
 assert.match(getConversationContext('America/New_York', new Date('2028-02-28T17:00:00Z')), /2028-02-29 Tuesday; 2028-03-01 Wednesday/);
 console.log('Prompt local-date, DST and calendar regressions passed.');
+
+assert.equal(
+  formatAssistantTranscript(normalizeTranscriptSpacing('Here are the options:1. **Today at 11:00 AM**2. **Tomorrow at 11:00 AM**3. **Monday at 11:00 AM**Which one would you like to choose?')),
+  'Here are the options:\n1. Today at 11:00 AM\n2. Tomorrow at 11:00 AM\n3. Monday at 11:00 AM\n\nWhich one would you like to choose?',
+);
+assert.equal(
+  formatAssistantTranscript(normalizeTranscriptSpacing('To confirm:- **Patient Name:** Charlie Parker- **Department:** Pediatrics- **Visit Type:** Follow-up- **Time:** 11:00 AMShall I book it?')),
+  'To confirm:\n• Patient Name: Charlie Parker\n• Department: Pediatrics\n• Visit Type: Follow-up\n• Time: 11:00 AM\n\nShall I book it?',
+);
+assert.equal(normalizeTranscriptSpacing('First line.\n\nSecond  line.'), 'First line.\n\nSecond line.');
+assert.equal(formatAssistantTranscript('A follow-up visit at 10:30 AM.'), 'A follow-up visit at 10:30 AM.');
+console.log('Clinic transcript formatting checks passed.');
