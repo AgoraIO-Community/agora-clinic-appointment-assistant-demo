@@ -24,7 +24,7 @@ try {
     if (git('rev-parse', `${args[1]}^{commit}`) !== sourceCommit) throw new Error('Tag must point to the checked-out commit.');
     git('merge-base', '--is-ancestor', sourceCommit, 'origin/main');
   }
-  const tracked = [...new Set([...git('ls-files', '-z').split('\0').filter(Boolean), 'scripts/integration-attribution.mjs'])];
+  const tracked = [...new Set([...git('ls-files', '-z').split('\0').filter(Boolean), 'scripts/integration-attribution.mjs', 'scripts/send-integration-event.mjs'])];
   const selected = tracked.filter(file => {
     const parts = file.split('/');
     return (rootFiles.has(file) || roots.has(parts[0]) || workflows.has(file) || file === 'docs/recipe-cover.webp') &&
@@ -71,6 +71,7 @@ try {
     await fs.mkdir(path.join(staging, 'bin'));
     await fs.copyFile(path.join(root, 'scripts/npm/create.mjs'), path.join(staging, 'bin/create.mjs'));
     await fs.copyFile(path.join(root, 'scripts/integration-attribution.mjs'), path.join(staging, 'bin/integration-attribution.mjs'));
+    await fs.copyFile(path.join(root, 'scripts/send-integration-event.mjs'), path.join(staging, 'bin/send-integration-event.mjs'));
     await fs.chmod(path.join(staging, 'bin/create.mjs'), 0o755);
     await fs.copyFile(path.join(root, 'LICENSE'), path.join(staging, 'LICENSE'));
     await fs.writeFile(path.join(staging, 'template-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

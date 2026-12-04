@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { EventEmitter, once } from 'node:events';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -15,6 +15,11 @@ const route = '/api/telemetry/v1/events';
 const events = [];
 const captured = new EventEmitter();
 let responseMode = 'ok';
+const heldResponses = [];
+async function waitForCount(count) {
+  while (events.length < count) await once(captured, 'event', { signal: AbortSignal.timeout(5000) });
+  assert.equal(events.length, count);
+}
 const server = createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -34,7 +39,8 @@ const server = createServer(async (req, res) => {
   assert.equal(event.properties.demo, demo);
   events.push(event);
   captured.emit('event', event);
-  if (responseMode !== 'hang') res.writeHead(responseMode === 'ok' ? 204 : 503).end();
+  if (responseMode === 'hang') heldResponses.push(res);
+  else res.writeHead(responseMode === 'ok' ? 204 : 503).end();
 });
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -62,7 +68,7 @@ try {
   const generated = path.join(dir, 'created');
   const { stderr } = await node([creator, generated]);
   assert.match(stderr, /DO_NOT_TRACK/);
-  assert.equal(events.length, 1);
+  await waitForCount(1);
   assert.equal(events[0].properties.source, 'npx');
   assert.equal(await fs.readFile(path.join(generated, marker), 'utf8'), events[0].operation_id);
   await assert.rejects(fs.stat(path.join(generated, '.agora')), { code: 'ENOENT' });
@@ -72,28 +78,18 @@ try {
   await install(generated);
   assert.equal(events.length, 1);
   await assert.rejects(node([creator, generated]), /new or empty/);
-  assert.equal(events.length, 2, 'An observed failed creation is a separate attempt');
+  await waitForCount(2); // An observed failed creation is a separate attempt.
   assert.notEqual(events[1].operation_id, events[0].operation_id);
 
-  responseMode = 'hang';
-  const abandoned = path.join(dir, 'abandoned');
-  const received = once(captured, 'event', { signal: AbortSignal.timeout(5000) });
-  const child = spawn(process.execPath, [creator, abandoned], { cwd: dir, env, stdio: 'ignore' });
-  const closed = once(child, 'close');
-  try {
-    const [event] = await received;
-    assert.equal(event.properties.source, 'npx');
-    await assert.rejects(fs.stat(abandoned), { code: 'ENOENT' });
-  } finally {
-    child.kill();
-    await closed;
-    responseMode = 'ok';
-  }
+  const restricted = path.join(dir, 'no-child-permission');
+  await node(['--permission', '--allow-fs-read=*', '--allow-fs-write=*', creator, restricted]);
+  assert.equal((await fs.stat(path.join(restricted, 'package.json'))).isFile(), true);
+  assert.equal(events.length, 2);
 
   const source = await freshSource('source');
   const before = events.length;
   await Promise.all(Array.from({ length: 6 }, () => install(source, {}, true)));
-  assert.equal(events.length, before + 1);
+  await waitForCount(before + 1);
   assert.equal(events.at(-1).properties.source, 'source_install');
   assert.equal(await fs.readFile(path.join(source, marker), 'utf8'), events.at(-1).operation_id);
   await assert.rejects(fs.stat(path.join(source, '.agora-demo-install-time')), { code: 'ENOENT' });
@@ -167,14 +163,16 @@ try {
   const inCN = await freshSource('cn-full');
   await install(inCN, { AGORA_API_BASE_URL: 'https://cli-cn.agora.io', AGORA_TELEMETRY_CN_MODE: 'full',
     AGORA_TELEMETRY_CN_URL: env.AGORA_TELEMETRY_URL, AGORA_TELEMETRY_URL: 'http://127.0.0.1:1' });
-  assert.equal(events.length, after + 1);
+  await waitForCount(after + 1);
   assert.equal(await fs.readFile(path.join(inCN, marker), 'utf8'), events.at(-1).operation_id);
   for (const mode of ['503', 'hang']) {
     responseMode = mode;
     const cwd = await freshSource('transport-' + mode);
+    const initialCount = events.length;
     const start = Date.now();
     await install(cwd);
     const elapsed = Date.now() - start;
+    await waitForCount(initialCount + 1);
     assert.ok(elapsed < 3500, mode + ' took ' + elapsed + ' ms');
     assert.equal(await fs.readFile(path.join(cwd, marker), 'utf8'), events.at(-1).operation_id);
     const count = events.length;
@@ -184,6 +182,14 @@ try {
     const createStarted = Date.now();
     await node([creator, target]);
     const createElapsed = Date.now() - createStarted;
+    await waitForCount(count + 1);
+    if (mode === 'hang') {
+      assert.equal(heldResponses.length, 2);
+      for (const res of heldResponses) {
+        assert.ok(!res.destroyed, 'setup exited while the sender still held an open request');
+        res.writeHead(204).end();
+      }
+    }
     assert.ok(createElapsed < 3500, mode + ' scaffold took ' + createElapsed + ' ms');
     assert.equal(await fs.readFile(path.join(target, marker), 'utf8'), events.at(-1).operation_id);
     console.log(mode + ' returned normal results: install ' + elapsed + ' ms, scaffold ' + createElapsed + ' ms');

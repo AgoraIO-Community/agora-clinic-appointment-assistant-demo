@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, writeFile } from 'node:fs/promises';
@@ -85,19 +86,19 @@ function endpoint(value) {
   return url.protocol === 'https:' || (url.protocol === 'http:' && loopback) ? url : null;
 }
 
-async function report(source, operationId, url) {
+function report(source, operationId, url) {
   console.error('Agora reports this demo setup attempt and links it to generated RTC channels. Opt out with DO_NOT_TRACK=1 or AGORA_TELEMETRY_ENABLED=0.');
-  const response = await fetch(url, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ events: [{
-      event: 'demo_integration_started', operation_id: operationId, timestamp: new Date().toISOString(),
-      properties: { source, demo },
-    }] }),
-    signal: AbortSignal.timeout(750),
-  });
-  await response.body?.cancel();
+  const event = {
+    event: 'demo_integration_started', operation_id: operationId, timestamp: new Date().toISOString(),
+    properties: { source, demo },
+  };
+  try {
+    const sender = spawn(process.execPath, [
+      path.join(import.meta.dirname, 'send-integration-event.mjs'), url.href, JSON.stringify({ events: [event] }),
+    ], { detached: true, stdio: 'ignore', windowsHide: true });
+    sender.once('error', () => {}); // A failed launch must not affect setup.
+    sender.unref();
+  } catch { /* The Node permission model can reject spawn synchronously. */ }
 }
 
 export async function saveOperation(target, operationId) {
@@ -114,7 +115,7 @@ export async function startScaffold() {
     const url = await captureUrl();
     if (!url) return;
     const id = randomUUID();
-    await report('npx', id, url).catch(() => {});
+    report('npx', id, url);
     return id;
   } catch { /* Optional telemetry. */ }
 }
@@ -129,7 +130,7 @@ export async function startSourceInstall() {
     const url = await captureUrl();
     // A zero-byte claim records an opted-out first install without generating an ID.
     const id = url ? randomUUID() : '';
-    if (await saveOperation('.', id) && id) await report('source_install', id, url);
+    if (await saveOperation('.', id) && id) report('source_install', id, url);
   } catch { /* Installation must also work offline or in a read-only checkout. */ }
 }
 
