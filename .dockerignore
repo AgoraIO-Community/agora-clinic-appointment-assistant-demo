@@ -6,6 +6,7 @@ node_modules
 **/.git
 .agora
 .agora-demo-install-time
+.agora-demo-operation-id
 .env*
 **/.env*
 .scenario-data

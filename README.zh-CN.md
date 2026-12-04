@@ -49,6 +49,8 @@
 
 <a id="run-locally"></a>
 
+Agora 统计从本地创建项目到首次使用 RTC 的耗时。通过 npm 创建项目或首次从源码安装时，会发送 Demo 名称、创建方式、时间和一个随机的操作 ID。自动生成的 RTC 频道名会包含该 ID 或 Agora CLI 操作 ID 的短哈希。在创建和运行 Demo 前设置 `DO_NOT_TRACK=1` 或 `AGORA_TELEMETRY_ENABLED=0` 可关闭此统计。
+
 ### 使用 npm 创建项目
 
 使用 Node.js 24 创建完整、可编辑的项目：

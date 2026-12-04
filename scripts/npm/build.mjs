@@ -24,7 +24,7 @@ try {
     if (git('rev-parse', `${args[1]}^{commit}`) !== sourceCommit) throw new Error('Tag must point to the checked-out commit.');
     git('merge-base', '--is-ancestor', sourceCommit, 'origin/main');
   }
-  const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
+  const tracked = [...new Set([...git('ls-files', '-z').split('\0').filter(Boolean), 'scripts/integration-attribution.mjs'])];
   const selected = tracked.filter(file => {
     const parts = file.split('/');
     return (rootFiles.has(file) || roots.has(parts[0]) || workflows.has(file) || file === 'docs/recipe-cover.webp') &&
@@ -70,6 +70,7 @@ try {
     }
     await fs.mkdir(path.join(staging, 'bin'));
     await fs.copyFile(path.join(root, 'scripts/npm/create.mjs'), path.join(staging, 'bin/create.mjs'));
+    await fs.copyFile(path.join(root, 'scripts/integration-attribution.mjs'), path.join(staging, 'bin/integration-attribution.mjs'));
     await fs.chmod(path.join(staging, 'bin/create.mjs'), 0o755);
     await fs.copyFile(path.join(root, 'LICENSE'), path.join(staging, 'LICENSE'));
     await fs.writeFile(path.join(staging, 'template-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -80,7 +81,7 @@ try {
       repository: pkg.repository, homepage: pkg.homepage, bugs: pkg.bugs,
       publishConfig: { access: 'public', registry: 'https://registry.npmjs.org/' },
     }, null, 2) + '\n');
-    await fs.writeFile(path.join(staging, 'README.md'), `# ${pkg.name}\n\nCreate a complete editable Next.js Clinic Appointment Assistant demo. Requires Node.js 24 and pnpm 9.15.9.\n\n\`\`\`bash\nnpx ${pkg.name}@${pkg.version} my-app\ncd my-app\npnpm install --frozen-lockfile\ncp env.local.example .env.local\n# Fill in your own Agora credentials.\npnpm dev\n\`\`\`\n\nThe destination must be new or empty. Creation does not install dependencies, initialize Git or configure credentials. The template is bundled; generation makes no network requests. This is a project generator, not an SDK.\n\nRead the generated README for capabilities, third-party notices and scenario-specific conversation limits. Keep server credentials private.\n\nSource: ${pkg.homepage.replace(/#readme$/, '')}/tree/${sourceCommit}\n\n${sourceDirty ? 'Local preview includes uncommitted source; not a release snapshot.' : 'Built from a clean source checkout.'} File hashes are recorded in template-manifest.json.\n`);
+    await fs.writeFile(path.join(staging, 'README.md'), `# ${pkg.name}\n\nCreate a complete editable Next.js Clinic Appointment Assistant demo. Requires Node.js 24 and pnpm 9.15.9.\n\n\`\`\`bash\nnpx ${pkg.name}@${pkg.version} my-app\ncd my-app\npnpm install --frozen-lockfile\ncp env.local.example .env.local\n# Fill in your own Agora credentials.\npnpm dev\n\`\`\`\n\nThe destination must be new or empty. Creation does not install dependencies, initialize Git or configure credentials. The template is bundled. Agora reports the demo name, setup source, time and a random per-attempt ID to measure first RTC use. Set DO_NOT_TRACK=1 or AGORA_TELEMETRY_ENABLED=0 before running the creator to opt out. This is a project generator, not an SDK.\n\nRead the generated README for capabilities, third-party notices and scenario-specific conversation limits. Keep server credentials private.\n\nSource: ${pkg.homepage.replace(/#readme$/, '')}/tree/${sourceCommit}\n\n${sourceDirty ? 'Local preview includes uncommitted source; not a release snapshot.' : 'Built from a clean source checkout.'} File hashes are recorded in template-manifest.json.\n`);
     const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--cache', path.join(output, '.npm-cache'), '--pack-destination', output], { cwd: staging, encoding: 'utf8' }));
     console.log(path.join(output, result[0].filename));
   } finally {

@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
+// All ordinary scaffold checks run offline. Attribution tests use an explicit loopback collector.
+process.env.DO_NOT_TRACK = '1';
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const args = process.argv.slice(2);
@@ -88,6 +91,7 @@ try {
     execFileSync('pnpm', ['run', 'verify'], { cwd: generated, stdio: 'inherit' });
     console.log('Generated application passed full verification with synthetic credentials.');
   }
+  execFileSync(process.execPath, ['scripts/npm/test-attribution.mjs', tarball, pkg.name], { cwd: root, stdio: 'inherit' });
   passed = true;
 } finally {
   if (passed) await fs.rm(temp, { recursive: true, force: true });

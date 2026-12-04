@@ -1,3 +1,7 @@
+import assertStrict from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { AgoraClient, Agent } from 'agora-agents';
 import { RtcTokenBuilder } from 'agora-token';
@@ -16,6 +20,80 @@ function getJson(response: Response) {
 process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
 
+async function verifyDefaultChannels(getToken: (request: NextRequest) => Promise<Response>) {
+  const cwd = process.cwd();
+  const env = process.env;
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'demo-channel-'));
+  process.env = { ...env, AGORA_HOME: dir, CI: '', VERCEL: '', NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: '',
+    AGORA_API_BASE_URL: '', AGORA_TELEMETRY_CN_MODE: '', AGORA_TELEMETRY_CN_URL: '',
+    AGORA_TELEMETRY_URL: 'http://127.0.0.1:1/api/telemetry/v1/events', DO_NOT_TRACK: '', AGORA_TELEMETRY_ENABLED: '1', AGORA_SENTRY_ENABLED: '1' };
+  process.chdir(dir);
+  const channel = async () => {
+    const response = await getToken(new NextRequest('http://localhost/api/generate-agora-token?uid=42'));
+    assertStrict.equal(response.status, 200);
+    const body = await response.json();
+    assertStrict.equal(body.token, 'mock-rtc-rtm-token');
+    assertStrict.ok(Buffer.byteLength(body.channel) <= 64);
+    return String(body.channel);
+  };
+  const prefix = 'top10-clinic-appointment-1700000000-';
+  const legacy = new RegExp('^' + prefix + '[a-z0-9]{6}$');
+  const correlated = new RegExp('^' + prefix + 'o6nh7ZcyyrI-[a-z0-9]{6}$');
+  const id = '550e8400-e29b-41d4-a716-446655440000';
+  const marker = '.agora-demo-operation-id';
+  const binding = '.agora/project.json';
+  try {
+    await fs.writeFile('.agora-demo-install-time', '1700000000\n');
+    assertStrict.match(await channel(), legacy);
+    await fs.writeFile(marker, id);
+    const first = await channel();
+    assertStrict.match(first, correlated);
+    assertStrict.notEqual(await channel(), first);
+    await fs.mkdir('.agora');
+    await fs.writeFile(binding, JSON.stringify({ operationId: id }));
+    await fs.writeFile(marker, 'invalid');
+    assertStrict.match(await channel(), correlated);
+    for (const [key, value] of Object.entries({ DO_NOT_TRACK: '1', AGORA_TELEMETRY_ENABLED: '0',
+      AGORA_SENTRY_ENABLED: '0', CI: 'true', VERCEL: '1', NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: 'https://demo.test' })) {
+      const previous = process.env[key];
+      process.env[key] = value;
+      assertStrict.match(await channel(), legacy);
+      process.env[key] = previous;
+    }
+    await fs.writeFile('config.json', '{"telemetryEnabled":false}');
+    assertStrict.match(await channel(), legacy);
+    await fs.unlink('config.json');
+    assertStrict.match(await channel(), correlated);
+    await fs.writeFile(marker, id);
+    for (const raw of ['{}', '{', 'null', JSON.stringify({ operationId: id.toUpperCase() }),
+      JSON.stringify({ operationId: id.replace('-4', '-3') }), JSON.stringify({ operationId: id + '\n' }),
+      JSON.stringify({ operationId: id, pad: 'x'.repeat(17000) }), JSON.stringify({ operationId: id, region: 'cn' })]) {
+      await fs.writeFile(binding, raw);
+      assertStrict.match(await channel(), legacy);
+    }
+    await fs.writeFile(binding, JSON.stringify({ operationId: id, region: 'cn' }));
+    process.env.AGORA_TELEMETRY_CN_MODE = 'full';
+    process.env.AGORA_TELEMETRY_CN_URL = 'http://127.0.0.1:1/api/telemetry/v1/events';
+    assertStrict.match(await channel(), correlated);
+    process.env.AGORA_TELEMETRY_CN_MODE = 'aggregate';
+    assertStrict.match(await channel(), legacy);
+    await fs.unlink(binding);
+    await fs.mkdir(binding);
+    assertStrict.match(await channel(), legacy);
+    await fs.rmdir(binding);
+    await fs.writeFile(marker, 'x'.repeat(17000));
+    assertStrict.match(await channel(), legacy);
+    await fs.writeFile(marker, id);
+    await fs.rm('.agora-demo-install-time');
+    assertStrict.match(await channel(), /^top10-clinic-appointment-[1-9]\d{9}-o6nh7ZcyyrI-[a-z0-9]{6}$/);
+    console.log('RTC channel bytes: ' + Buffer.byteLength(first) + '/64; vector 550e8400-e29b-41d4-a716-446655440000 -> o6nh7ZcyyrI.');
+  } finally {
+    process.chdir(cwd);
+    process.env = env;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function verifyGenerateAgoraTokenRoute() {
   const { GET: generateAgoraToken } =
     await import('../app/api/generate-agora-token/route');
@@ -28,6 +106,7 @@ async function verifyGenerateAgoraTokenRoute() {
   }) as typeof RtcTokenBuilder.buildTokenWithRtm;
 
   try {
+    await verifyDefaultChannels(generateAgoraToken);
     const request = new NextRequest(
       'http://localhost:3000/api/generate-agora-token?uid=4321&channel=test-channel',
     );

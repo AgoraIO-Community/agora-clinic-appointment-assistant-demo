@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "pnpm:devPreinstall": "node scripts/record-install-time.mjs --before-dependencies",
     "preinstall": "node scripts/record-install-time.mjs",
     "doctor": "node scripts/doctor.mjs",
     "dev": "next dev --webpack",
