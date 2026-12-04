@@ -13,7 +13,7 @@ import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { ConversationPanel, type ConversationPanelProps } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
-import { ClinicReceipt, type CalendarStatus } from './ClinicReceipt';
+import { ClinicReceipt } from './ClinicReceipt';
 import { clinicRequest } from '@/lib/clinic-client';
 import { CLINIC_FRONT_DESK, type Appointment } from '@/lib/clinic-schedule';
 
@@ -78,7 +78,7 @@ export default function LandingPage() {
   const [appointment, setAppointment] = useState<Appointment>();
   const [checkingBooking, setCheckingBooking] = useState(false);
   const [showFrontDesk, setShowFrontDesk] = useState(false);
-  const [calendarStatus, setCalendarStatus] = useState<CalendarStatus>('pending');
+  const [appointmentShownAt, setAppointmentShownAt] = useState<number>();
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -120,13 +120,13 @@ export default function LandingPage() {
       if (pending) return;
       pending = true;
       try {
-        const result = await clinicRequest<{ appointment: Appointment | null; checking: boolean; frontDesk: boolean }>(
+        const result = await clinicRequest<{ appointment: Appointment | null; shownAt?: number; checking: boolean; frontDesk: boolean }>(
           { action: 'receipt' }, clinicSession, controller.signal,
         );
         if (controller.signal.aborted) return;
-        if (result.appointment) {
-          setAppointment(current => current?.reference === result.appointment?.reference ? current : result.appointment ?? undefined);
-        }
+        const next = result.appointment ?? undefined;
+        setAppointment(current => current?.reference === next?.reference && current?.id === next?.id ? current : next);
+        setAppointmentShownAt(result.shownAt);
         setCheckingBooking(result.checking);
         setShowFrontDesk(result.frontDesk);
       } catch {
@@ -149,7 +149,7 @@ export default function LandingPage() {
     setAppointment(undefined);
     setCheckingBooking(false);
     setShowFrontDesk(false);
-    setCalendarStatus('pending');
+    setAppointmentShownAt(undefined);
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -324,13 +324,13 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   const anchor = appointment && ui.inspection.messages.find((message) =>
-    message.role === 'agent' && !message.streaming && (message.createdAt ?? 0) >= appointment.bookedAt - 1000,
+    message.role === 'agent' && !message.streaming && (message.createdAt ?? 0) >= (appointmentShownAt ?? appointment.bookedAt) - 1000,
   );
   const receipt = appointment || checkingBooking || showFrontDesk ? {
     afterMessageId: anchor ? anchor.id : '',
     content: <>
       {checkingBooking ? <p className="clinic-card" role="status">Confirming your appointment…</p> : null}
-      {appointment ? <ClinicReceipt appointment={appointment} status={calendarStatus} setStatus={setCalendarStatus} /> : null}
+      {appointment ? <ClinicReceipt key={appointment.reference + ':' + appointment.id} appointment={appointment} /> : null}
       {showFrontDesk ? (
         <section className="clinic-card" aria-label="Clinic front desk">
           <h3>Clinic front desk</h3>

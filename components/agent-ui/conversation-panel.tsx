@@ -20,6 +20,7 @@ import {
 
 import type { VoiceState } from '@/components/status';
 import { cn } from '@/lib/utils';
+import { formatAssistantTranscript } from '@/lib/conversation';
 
 export interface TranscriptMessage {
   id: string;
@@ -163,7 +164,9 @@ export function ConversationPanel({
                             }
                             align={message.role === 'user' ? 'end' : 'start'}
                           >
-                            <BubbleContent>{message.text}</BubbleContent>
+                            <BubbleContent>
+                              {message.role === 'agent' ? formatAssistantTranscript(message.text) : message.text}
+                            </BubbleContent>
                           </Bubble>
                         </MessageContent>
                       </Message>

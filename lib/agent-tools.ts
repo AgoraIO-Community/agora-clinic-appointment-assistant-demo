@@ -24,12 +24,19 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
   const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
   const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
   return [
-    tool('search', 'search_clinic_schedule', 'Find openings after confirming the department and visit type. If matches is false, options are alternatives.', {
-      department, visitType,
-      date: { type: 'string', description: 'Clinic-local YYYY-MM-DD or empty for next available date' },
-      period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
-      preferredTime: { type: 'string', description: 'Clinic-local HH:mm or empty for no exact preference' },
-      avoidTimes: { type: 'array', items: { type: 'string' }, description: 'Clinic-local HH:mm times to exclude. Use [] when none.' },
+    tool('search', 'search_clinic_schedule', 'Find openings with the caller’s stated preferences. If matches is false, options are alternatives.', {
+      input: {
+        type: 'object',
+        properties: {
+          department, visitType,
+          date: { type: 'string', description: 'Clinic-local YYYY-MM-DD. Omit to search upcoming days.' },
+          period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
+          preferredTime: { type: 'string', description: 'Clinic-local HH:mm. Omit without an exact preference.' },
+          avoidTimes: { type: 'array', items: { type: 'string' }, description: 'Clinic-local HH:mm times to exclude.' },
+        },
+        required: ['department', 'visitType'],
+        additionalProperties: false,
+      },
     }),
     tool('book', 'book_clinic_appointment', 'Submit the selected opening only after the caller confirms the appointment details.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
@@ -40,6 +47,43 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
     }),
+    tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
+    tool('lookup_appointment_by_time', 'lookup_clinic_appointment_by_time', 'Find a single sample appointment using the patient name and the original Boston date and time. If the result needs a reference, ask for the APPT reference and last name.', {
+      input: {
+        type: 'object',
+        properties: {
+          patientName: { type: 'string', description: 'Full sample name used for booking' },
+          date: { type: 'string', description: 'Original appointment date as YYYY-MM-DD in Boston' },
+          time: { type: 'string', description: 'Original appointment time as HH:mm in Boston' },
+        },
+        required: ['patientName', 'date', 'time'],
+        additionalProperties: false,
+      },
+    }),
+    tool('lookup_appointment', 'lookup_clinic_appointment', 'Find a previous sample booking using the APPT reference and patient last name. Show the card when found.', {
+      input: {
+        type: 'object',
+        properties: {
+          reference: { type: 'string', description: 'Sample APPT booking reference' },
+          lastName: { type: 'string', description: 'Sample patient last name' },
+        },
+        required: ['reference', 'lastName'],
+        additionalProperties: false,
+      },
+    }),
+    tool('reschedule', 'reschedule_clinic_appointment', 'Move an open sample appointment to a returned replacement slot after the caller explicitly confirms the change.', {
+      input: {
+        type: 'object',
+        properties: {
+          reference: { type: 'string', description: 'Reference from the current or verified appointment' },
+          slotId: { type: 'string', description: 'Replacement slot ID from the most recent schedule search' },
+          confirmed: { type: 'boolean', description: 'True after the caller confirms the replacement date and time' },
+        },
+        required: ['reference', 'slotId', 'confirmed'],
+        additionalProperties: false,
+      },
+    }),
+    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain available by reference.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
     tool('front_desk', 'verify_demo_front_desk', 'Verify the sample record before discussing an existing appointment. Never collect real identifiers.', {
       demoRecord: { type: 'string' }, lastName: { type: 'string' },

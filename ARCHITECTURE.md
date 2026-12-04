@@ -34,11 +34,13 @@ Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CER
 
 ## Conversation behavior
 
-The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. Existing appointments use a fictional demo record check and go to the front desk for changes.
+The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. For routine symptoms, the assistant uses the patient's age group and the clinic's supported departments to suggest a starting point. The clinic front desk handles cancellations and clinical questions.
 
 For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-The browser reads booking progress and the final receipt using the session token. The receipt includes a booking reference and visit preparation. If a caller provided a callback number, the summary shows its last four digits. In Google Calendar the user can save a prefilled event. The conversation shows the appointment summary after the user selects **I added it** or **Skip**. Verified callers with existing appointments can find the sample front desk details in the conversation.
+Sample bookings are indexed by reference. A voice session selects a previous booking when the sample patient name and original Boston date and time match one record. If that lookup cannot select a record, use the booking reference and sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. Existing records remain available in the same backend process.
+
+The browser polls the session for booking progress and displays the selected appointment as a card. The card shows the reference, the appointment details and an optional Google Calendar action. A sample callback number is displayed by its last four digits.
 
 ## Token lifetime compatibility
 
@@ -49,3 +51,9 @@ The Agent start/stop routes explicitly mint tokens with `ConvoAITokenBuilder.bui
 ## Lint dependency security compatibility
 
 The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including the latest typescript-estree 8.72.2 dependency range. A parent-scoped pnpm override selects minimatch 11.0.1 only for `@typescript-eslint/typescript-estree>minimatch`; it does not replace unrelated consumers. Node.js 24 satisfies its runtime requirement, and the caller uses the retained CommonJS `minimatch` function with `dot: true`. Recheck and remove this compatibility override when the upstream dependency range includes a patched version. Run the complete verification suite and an official-registry audit after lockfile updates.
+
+## Hosted demo with a single-instance backend
+
+The Vercel deployment can serve the web page while a single Next.js instance owns session state. Deploy this same app on that instance using the existing Dockerfile. Configure `CLINIC_TOOL_BASE_URL` on the backend to its own public HTTPS origin. Set `DEMO_STATEFUL_API_ORIGIN` on the Vercel frontend at build time to the backend origin. Both builds must use the same Agora App ID. Browser API requests keep their existing paths. The frontend routes agent startup, token issuance, shutdown and business API requests to the backend, and Agora tool callbacks go directly to that origin. Keep this setting empty on the backend.
+
+Check the hosted flow by starting a session from Vercel, completing the business transaction, and verifying that the transcript displays the resulting receipt.

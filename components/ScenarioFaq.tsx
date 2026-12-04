@@ -23,7 +23,7 @@ const questions = [
   },
   {
     "question": "Are the clinic and appointment times real?",
-    "answer": "Agora Family Clinic and its schedule are fictional. You can book an appointment in the fictional schedule, add it to Google Calendar, and review the summary in the conversation. Contact the clinic front desk for changes or cancellations."
+    "answer": "Agora Family Clinic and its schedule are fictional. You can book or reschedule a sample appointment and review its card in the conversation. To look up a visit in a later call, give the sample patient name and original date and time. Use the booking reference and sample last name if needed. The front desk handles cancellations."
   },
   {
     "question": "Can I get medical advice or emergency help here?",
@@ -31,7 +31,7 @@ const questions = [
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Tell the assistant which detail to correct before confirming an appointment. The conversation shows the booked details after confirmation."
+    "answer": "Yes. Correct any detail before confirmation. After booking, ask to change the time or start a separate booking. The card shows the current appointment details."
   },
   {
     "question": "What if my microphone does not work?",

@@ -26,7 +26,7 @@ Use English for repository content, including documentation, code comments, UI c
 
 ## Demo scope
 
-The demo classifies routine office visits and follow-ups, checks a fixed fictional schedule, and confirms one booking per session. The receipt offers a Google Calendar link and records the user's calendar confirmation locally. Use sample information only. Existing appointment changes, clinical questions and unsupported visit types go to the clinic front desk. Prioritize emergency guidance immediately.
+The demo classifies routine office visits and follow-ups, checks a fixed fictional schedule, and shows one selected appointment at a time. The receipt offers a Google Calendar link and records the user's calendar confirmation locally. Use sample information only. The caller can find a sample booking by name and original time, with reference and last name as a fallback, change its time, or clear the intake for a separate booking. Cancellations, clinical questions and unsupported visit types go to the clinic front desk. Prioritize emergency guidance immediately.
 
 ## Start here
 

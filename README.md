@@ -137,7 +137,7 @@ Ask about clinic services, visit preparation, or how to describe your appointmen
 
 ### Why do I still need to contact the clinic?
 
-The assistant can book a fictional visit. Contact the clinic front desk for actual visits, changes or cancellations.
+The assistant can book a fictional visit and change its time. In a later call, give the sample patient name and original appointment date and time. If needed, use the booking reference and sample last name. The card shows the current time and an optional Google Calendar link. Contact the clinic front desk for actual visits or cancellations.
 
 ### Can I ask it about symptoms?
 
