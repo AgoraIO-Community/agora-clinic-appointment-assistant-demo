@@ -1,9 +1,12 @@
 'use client';
 
-import { Loader2, Mic } from 'lucide-react';
+import { Loader2, Mic, Stethoscope, CalendarCheck, TriangleAlert } from 'lucide-react';
 import { Button } from './ui/button';
 import { Alert, AlertDescription } from './ui/alert';
+import { UseCaseRequestLink } from './DemoFeedback';
 import type { ScenarioPresentation } from '@/lib/presentation';
+
+const featureIcons = { stethoscope: Stethoscope, calendarCheck: CalendarCheck, triangleAlert: TriangleAlert } as const;
 
 function ScenarioFeatures({ scenario }: { scenario: ScenarioPresentation }) {
   return (
@@ -19,14 +22,15 @@ function ScenarioFeatures({ scenario }: { scenario: ScenarioPresentation }) {
             </span>
           </h3>
           <ul>
-            {scenario.features.map((feature) => (
-              <li key={feature.title}>
-                <span className="demo-feature-emoji" aria-hidden="true">
-                  {feature.emoji}
-                </span>
-                {feature.title}
-              </li>
-            ))}
+            {scenario.features.map((feature) => {
+              const Icon = featureIcons[feature.icon];
+              return (
+                <li key={feature.title}>
+                  <Icon className="demo-feature-icon" aria-hidden="true" />
+                  {feature.title}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -49,12 +53,14 @@ export function QuickstartPreCallCard({
   error,
   onStart,
   onBuild,
+  onRequestUseCase,
 }: {
   scenario: ScenarioPresentation;
   isLoading: boolean;
   disabled?: boolean;
   error: string | null;
   onStart: () => void;
+  onRequestUseCase: () => void;
   onBuild: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   return (
@@ -78,6 +84,7 @@ export function QuickstartPreCallCard({
         </Button>
         <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
       </div>
+      <UseCaseRequestLink onOpen={onRequestUseCase} />
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

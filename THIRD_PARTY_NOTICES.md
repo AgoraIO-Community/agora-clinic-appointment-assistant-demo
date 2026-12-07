@@ -10,6 +10,8 @@ Reused source includes Dialog, Tabs, Button, Alert, Message, Bubble, Tooltip, Em
 
 Adaptations: scenario-specific content and start actions; real session callbacks, microphone/device selection, live transcript and Inspector. The Tailwind 4/PostCSS configuration follows scenario 01. Typography uses the system fallback; existing UI source attribution and repository licenses remain in place.
 
+The feedback form, voice dock and dialog themes use Agent UI revision `87f2dd6`. The adopted files in `ui/` include foundation styles, the Liquid Glass theme and controls for forms and voice sessions. They use the system font stack.
+
 ## Typography
 
 The interface uses the installed Helvetica Neue font when available, followed by the browser’s sans-serif fallback. This repository does not bundle or download font files. Rendering can vary by operating system.

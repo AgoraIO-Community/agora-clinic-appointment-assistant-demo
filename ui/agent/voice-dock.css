@@ -1,0 +1,40 @@
+.ui-voice-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.ui-voice-dock-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 100px;
+}
+.ui-voice-dock-caption {
+  color: var(--ui-color-muted);
+  font-size: var(--ui-text-label);
+  line-height: 1.4;
+}
+.ui-voice-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.ui-voice-dock .ui-button[aria-pressed="true"] {
+  background: var(--ui-color-raised);
+  color: var(--ui-color-fg);
+}
+@media (max-width: 620px) {
+  .ui-voice-dock {
+    gap: 8px;
+    padding: 12px;
+  }
+}
+@media (forced-colors: active) {
+  .ui-voice-dock .ui-button[aria-pressed="true"] {
+    border-color: Highlight;
+  }
+}

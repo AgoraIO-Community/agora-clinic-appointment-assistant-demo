@@ -9,6 +9,7 @@ on:
       - 'lib/**'
       - 'types/**'
       - 'styles/**'
+      - 'ui/**'
       - 'public/**'
       - 'scripts/**'
       - 'package.json'
@@ -45,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      OVERLAY_SHA: 14317e873cbecbe1f3a53cbbf72b0fc60013b168
+      OVERLAY_SHA: 2e01aaf7ef13485fee920e9273eb5a786ef00e6d
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-clinic-appointment-assistant.vercel.app

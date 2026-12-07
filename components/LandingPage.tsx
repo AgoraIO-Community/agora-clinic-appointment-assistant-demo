@@ -3,6 +3,7 @@
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
+import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
@@ -394,6 +395,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
+  const [feedbackPlacement, setFeedbackPlacement] = useState<'pre_call' | 'header' | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const activity: AgentSignalSnapshot = !active && error
     ? { state: 'error', micEnabled: false }
@@ -404,8 +406,15 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   return (
     <div className="demo-shell">
       <Dialog>
-        <ScenarioIdentity scenario={scenario} onInspect={() => setInspectorOpen(true)} />
+        <ScenarioIdentity
+          scenario={scenario}
+          onInspect={() => setInspectorOpen(true)}
+          onFeedback={() => setFeedbackPlacement('header')}
+        />
         <ScenarioFaq />
+      </Dialog>
+      <Dialog open={feedbackPlacement !== null} onOpenChange={open => { if (!open) setFeedbackPlacement(null); }}>
+        {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
         {active ? children : inspection.lifecycle === 'ended' ? (
@@ -425,9 +434,10 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
+            <PostCallFeedback />
           </section>
         ) : (
-          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} />
+          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
         )}
       </ConversationWorkspace>
       {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}

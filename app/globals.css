@@ -5,6 +5,9 @@
 @import '../styles/agent-ui/theme.css';
 @import '../styles/agent-ui/website-theme.css';
 @import '../styles/faq.css';
+@import '../ui/styles.css';
+@import '../styles/feedback.css';
+@import '../styles/agent-ui-alignment.css';
 @source "../node_modules/agora-agent-uikit/dist";
 
 :root {
@@ -184,25 +187,6 @@ button:disabled {
 }
 .demo-session-timer[data-urgent='true'] {
   color: #d4d4d8;
-}
-.demo-dock-host .ag-voice-dock {
-  width: 100%;
-}
-.demo-dock-host .ag-voice-dock .ag-icon-button {
-  width: 44px;
-  height: 44px;
-}
-.demo-dock-host .ag-action-row {
-  flex-shrink: 0;
-}
-.demo-dock-host .ag-dock-build {
-  border-inline-end: 1px solid var(--border);
-  padding-inline-end: 8px;
-}
-.demo-dock-host .ag-dock-end:not(:disabled):is(:hover, :focus-visible) {
-  color: var(--destructive);
-  border-color: var(--destructive);
-  background: var(--card);
 }
 .demo-hidden-transcript {
   display: grid;
@@ -560,20 +544,6 @@ button:disabled {
     font-size: 15px;
     line-height: 26px;
   }
-  .demo-dock-host .ag-voice-dock {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .demo-dock-host .ag-dock-copy {
-    display: flex;
-    min-width: 120px;
-  }
-  .demo-dock-host .ag-action-row {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: 100%;
-    margin-left: auto;
-  }
   .demo-build-dialog {
     max-width: calc(100% - 24px);
     padding: 24px 20px;
@@ -604,11 +574,6 @@ button:disabled {
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .demo-dock-host .ag-glass {
-    background: var(--card);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 
 /* Explain the scenario before the task; diagnostics and build details open on demand. */
@@ -897,10 +862,11 @@ button:disabled {
   line-height: 22px;
   font-weight: 500;
 }
-.demo-feature-emoji {
+.demo-feature-icon {
   flex: none;
-  font-size: 16px;
-  line-height: 20px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
 }
 .demo-built-with {
   display: flex;

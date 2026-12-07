@@ -1,0 +1,37 @@
+/* Basic surfaces are plain boxes. Themes replace the material per role. */
+.ui-surface {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--ui-color-line);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-fg);
+}
+.ui-surface[data-ui-surface="control"] {
+  background: var(--ui-color-raised);
+}
+.ui-surface[data-ui-surface="action"] {
+  border-color: transparent;
+  background: var(--ui-color-action);
+  color: var(--ui-color-action-fg);
+}
+.ui-surface[data-ui-surface="inverse"] {
+  border-color: transparent;
+  background: var(--ui-color-fg);
+  color: var(--ui-color-bg);
+}
+.ui-surface[data-ui-surface="overlay"] {
+  border-radius: var(--ui-radius-overlay);
+  box-shadow: var(--ui-shadow-overlay);
+}
+.ui-surface-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .ui-surface {
+    border: 1px solid CanvasText;
+  }
+}
