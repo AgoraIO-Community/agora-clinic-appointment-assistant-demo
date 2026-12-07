@@ -131,7 +131,7 @@ flowchart TB
   Reference[内置场景参考资料] -->|提示词上下文| Server
 ```
 
-Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 提供固定演示排班，预约保存在服务进程内存中。配置 CLINIC_TOOL_BASE_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 提供固定演示排班，在 Vercel 的服务端配置 REDIS_URL，可跨实例查询、预约和改期。配置 CLINIC_TOOL_BASE_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 <a id="faq-and-limitations"></a>
 
@@ -149,7 +149,7 @@ Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令�
 
 ### 为什么仍然需要联系诊所？
 
-助手可办理演示预约。真实就诊、改约或取消请联系诊所前台。
+助手可办理演示预约并更改时间。下次通话时可用示例患者姓名和原预约日期、时间查询。如需进一步核对，可提供预约编号和示例姓氏。预约卡片会显示当前时段，并提供 Google 日历链接。真实就诊或取消预约请联系诊所前台。
 
 ### 可以咨询症状吗？
 

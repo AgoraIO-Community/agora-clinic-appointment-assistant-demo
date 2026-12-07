@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
+import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, lookupClinicAppointment, rescheduleClinicAppointment, resetClinicIntake, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
 import { CLINIC_FRONT_DESK } from '@/lib/clinic-schedule';
 
 export const dynamic = 'force-dynamic';
@@ -16,23 +16,57 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== 'object') return response({ error: 'Invalid request.' }, 400);
   const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
   if (!session) return response({ error: 'The session has expired.' }, 401);
-  if (body.action === 'receipt') return response(getClinicReceipt(session));
+  if (body.action === 'receipt') return response(await getClinicReceipt(session));
+  if (body.action === 'current_appointment') return response(await lookupClinicAppointment(session));
+  if (body.action === 'lookup_appointment_by_time') {
+    const { patientName, date: originalDate, time: originalTime } = body.input ?? {};
+    if (typeof patientName !== 'string' || !/\p{L}/u.test(patientName) || patientName.length > 100 ||
+        typeof originalDate !== 'string' || !date.test(originalDate) ||
+        typeof originalTime !== 'string' || !time.test(originalTime)) {
+      return response({ error: 'Provide the sample patient name and original appointment date and time.' }, 400);
+    }
+    const day = new Date(originalDate + 'T00:00:00Z');
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== originalDate) {
+      return response({ error: 'Provide a valid original appointment date.' }, 400);
+    }
+    return response(await lookupClinicAppointment(session, { patientName, date: originalDate, time: originalTime }));
+  }
+  if (body.action === 'lookup_appointment') {
+    const { reference, lastName } = body.input ?? {};
+    if (typeof reference !== 'string' || typeof lastName !== 'string' || !reference.trim() || !lastName.trim() ||
+        reference.length > 32 || lastName.length > 100) {
+      return response({ error: 'Provide the sample booking reference and last name.' }, 400);
+    }
+    return response(await lookupClinicAppointment(session, { reference, lastName }));
+  }
+  if (body.action === 'reschedule') {
+    const { reference, slotId, confirmed } = body.input ?? {};
+    if (confirmed !== true || typeof reference !== 'string' || typeof slotId !== 'string') {
+      return response({ error: 'Confirm the replacement time first.' }, 400);
+    }
+    return response(await rescheduleClinicAppointment(session, reference, slotId));
+  }
+  if (body.action === 'reset_intake') return response(await resetClinicIntake(session));
   if (body.action === 'booking_status') {
     if (typeof body.slotId !== 'string') return response({ error: 'Use the selected appointment time.' }, 400);
-    return response(getClinicBookingStatus(session, body.slotId));
+    return response(await getClinicBookingStatus(session, body.slotId));
   }
   if (body.action === 'front_desk_contact') {
-    showClinicFrontDesk(session);
+    await showClinicFrontDesk(session);
     return response({ status: 'contact_front_desk', ...CLINIC_FRONT_DESK });
   }
   if (body.action === 'front_desk') {
     const verified = typeof body.demoRecord === 'string' && typeof body.lastName === 'string' &&
       body.demoRecord.trim().toUpperCase() === 'DEMO-1042' && body.lastName.trim().toLowerCase() === 'morgan';
     if (!verified) return response({ status: 'not_verified' });
-    showClinicFrontDesk(session);
+    await showClinicFrontDesk(session);
     return response({ status: 'verified', nextStep: 'Contact the front desk about changes or cancellation.', ...CLINIC_FRONT_DESK });
   }
-  const { department, visitType } = body;
+  const input = body.action === 'search' && body.input !== undefined ? body.input : body;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return response({ error: 'Invalid request.' }, 400);
+  }
+  const { department, visitType } = input;
   if (!validClinicDepartment(department)) return response({ error: 'Choose Adult care or Pediatrics first.' }, 400);
   if (!validVisitType(visitType)) return response({ error: 'Choose a supported visit type first.' }, 400);
   if (body.action === 'book') {
@@ -49,11 +83,10 @@ export async function POST(request: NextRequest) {
       return response({ error: 'Check the phone number or leave it blank.' }, 400);
     }
     const phone = digits ? (trimmedPhone.startsWith('+') ? '+' : '') + digits : undefined;
-    return response(submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone }));
+    return response(await submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone }));
   }
   if (body.action !== 'search') return response({ error: 'Unknown action.' }, 400);
-  const { preferredTime, period, avoidTimes } = body;
-  const day = body.date;
+  const { date: day = '', preferredTime = '', period = 'any', avoidTimes = [] } = input;
   if (typeof day !== 'string' || (day && !date.test(day)) ||
       !['any', 'morning', 'afternoon'].includes(period) ||
       typeof preferredTime !== 'string' || (preferredTime && !time.test(preferredTime)) ||
@@ -61,5 +94,5 @@ export async function POST(request: NextRequest) {
       !avoidTimes.every((value) => typeof value === 'string' && time.test(value))) {
     return response({ error: 'Use a valid date and time preference.' }, 400);
   }
-  return response(findClinicSlots(session, { department, visitType, date: day, period, preferredTime, avoidTimes }));
+  return response(await findClinicSlots(session, { department, visitType, date: day, period, preferredTime, avoidTimes }));
 }

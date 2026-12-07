@@ -2,6 +2,7 @@ import { getConversationContext } from '../lib/prompt-context';
 import assert from 'node:assert/strict';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
 import { getScenarioPresentation } from '../lib/presentation';
+import { formatAssistantTranscript, normalizeTranscriptSpacing } from '../lib/conversation';
 const config = getScenarioConfig();
 assert.equal(config.id, "05-medical-triage-booking");
 assert.equal(getScenarioPresentation().id, config.id);
@@ -9,9 +10,14 @@ for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) asser
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /Can you tell me what feels uncomfortable\?/);
 assert.match(getScenarioPrompt(), /Stop routine intake, scheduling and tool calls/);
+assert.match(getScenarioPrompt(), /A routine cough in a child can start with Pediatrics/);
+assert.match(getScenarioPrompt(), /A routine cough in an adult can start with Adult care/);
+assert.match(getScenarioPrompt(config.id, true), /wait for explicit agreement before calling reschedule_clinic_appointment/);
 assert.match(getScenarioPrompt(), /Voice booking tools are unavailable/);
 assert.match(getScenarioPrompt(config.id, true), /Is the appointment for an adult or a child\?/);
-assert.match(getScenarioPrompt(config.id, true), /After the department is confirmed, ask whether it is an initial visit or a follow-up/);
+assert.match(getScenarioPrompt(config.id, true), /Ask about visit type only when it is missing/);
+assert.match(getScenarioPrompt(config.id, true), /Search immediately when the caller gives Adult care, first visit, and weekday afternoon/);
+assert.match(getScenarioPrompt(config.id, true), /617\) 555-0142/);
 assert.match(getScenarioPrompt(config.id, true), /including an international number/);
 assert.match(getScenarioPrompt(config.id, true), /proceed immediately if the caller declines it/);
 assert.match(getScenarioPrompt(config.id, true), /Only submit after an explicit yes/);
@@ -28,3 +34,21 @@ assert.match(getConversationContext('America/Chicago', new Date('2026-07-01T03:3
 assert.match(getConversationContext('America/New_York', new Date('2026-12-31T17:00:00Z')), /2027-01-01 Friday/);
 assert.match(getConversationContext('America/New_York', new Date('2028-02-28T17:00:00Z')), /2028-02-29 Tuesday; 2028-03-01 Wednesday/);
 console.log('Prompt local-date, DST and calendar regressions passed.');
+
+assert.equal(
+  formatAssistantTranscript(normalizeTranscriptSpacing('Here are the options:1. **Today at 11:00 AM**2. **Tomorrow at 11:00 AM**3. **Monday at 11:00 AM**Which one would you like to choose?')),
+  'Here are the options:\n1. Today at 11:00 AM\n2. Tomorrow at 11:00 AM\n3. Monday at 11:00 AM\n\nWhich one would you like to choose?',
+);
+assert.equal(
+  formatAssistantTranscript(normalizeTranscriptSpacing('To confirm:- **Patient Name:** Charlie Parker- **Department:** Pediatrics- **Visit Type:** Follow-up- **Time:** 11:00 AMShall I book it?')),
+  'To confirm:\n• Patient Name: Charlie Parker\n• Department: Pediatrics\n• Visit Type: Follow-up\n• Time: 11:00 AM\n\nShall I book it?',
+);
+assert.equal(normalizeTranscriptSpacing('First line.\n\nSecond  line.'), 'First line.\n\nSecond line.');
+assert.equal(formatAssistantTranscript('A follow-up visit at 10:30 AM.'), 'A follow-up visit at 10:30 AM.');
+const transcript = 'I found three openings:1. **09:30 AM** on December 4th2. **11:00 AM** on December 4th3. **02:00 PM** on December 4thWhich one would you like to book?';
+const formatted = 'I found three openings:\n1. 09:30 AM on December 4th\n2. 11:00 AM on December 4th\n3. 02:00 PM on December 4th\n\nWhich one would you like to book?';
+assert.equal(formatAssistantTranscript(transcript), formatted);
+assert.equal(formatAssistantTranscript(formatted), formatted);
+assert.equal(formatAssistantTranscript('1. **Tomorrow morning** at the clinicCould you come in?'), '1. Tomorrow morning at the clinic\n\nCould you come in?');
+assert.equal(formatAssistantTranscript('Doctor Will Smith is available.'), 'Doctor Will Smith is available.');
+console.log('Clinic transcript formatting checks passed.');

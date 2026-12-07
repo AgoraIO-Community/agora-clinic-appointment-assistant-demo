@@ -121,7 +121,7 @@ flowchart TB
   Reference[Bundled scenario reference] -->|Prompt context| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and keeps bookings in memory. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and uses server-side REDIS_URL on Vercel to share bookings across instances. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
@@ -137,7 +137,7 @@ Ask about clinic services, visit preparation, or how to describe your appointmen
 
 ### Why do I still need to contact the clinic?
 
-The assistant can book a fictional visit. Contact the clinic front desk for actual visits, changes or cancellations.
+The assistant can book a fictional visit and change its time. In a later call, give the sample patient name and original appointment date and time. If needed, use the booking reference and sample last name. The card shows the current time and an optional Google Calendar link. Contact the clinic front desk for actual visits or cancellations.
 
 ### Can I ask it about symptoms?
 

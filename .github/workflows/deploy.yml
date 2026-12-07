@@ -123,6 +123,7 @@ jobs:
             exit 1
           fi
           if ! url=$(vercel deploy --prebuilt --prod --skip-domain --yes --token="$VERCEL_TOKEN" \
+            --env "CLINIC_TOOL_BASE_URL=$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" \
             --meta "sourceCommit=$GITHUB_SHA" --meta "sourceRepo=$GITHUB_REPOSITORY" --meta "overlayCommit=$OVERLAY_SHA" \
             2> "$RUNNER_TEMP/recipes-deploy.log"); then
             echo "::error::Vercel candidate upload failed"

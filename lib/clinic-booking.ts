@@ -1,21 +1,12 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CLINIC_DEPARTMENTS, CLINIC_TIME_ZONE, VISIT_TYPES, type Appointment, type ClinicDepartment, type Slot, type SlotResults, type SlotSearch } from './clinic-schedule';
+import { SESSION_MS, withClinicState, type ClinicState, type BookingSelection, type BookingResult, type BookingContact } from './clinic-store';
 
 const TIMES: Record<ClinicDepartment, readonly string[]> = {
   adult: ['09:30', '11:00', '14:00', '15:00'],
   pediatrics: ['10:00', '11:00', '14:00', '15:30'],
 };
 const APPOINTMENT_MINUTES = 30;
-const SESSION_MS = 60 * 60 * 1000;
-const offeredSlots = new Map<string, { search: SlotSearch; options: Slot[] }>();
-type PatientContact = { patientName: string; phone?: string };
-const appointments = new Map<string, { receipt: Appointment; phone?: string }>();
-type BookingResult = ReturnType<typeof bookClinicSlot>;
-type PendingBooking = { status: 'pending'; requestId: string };
-type BookingSelection = Pick<SlotSearch, 'department' | 'visitType'> & { slotId: string };
-type BookingRequest = BookingSelection & { result: PendingBooking | BookingResult; expiresAt: number };
-const bookingRequests = new Map<string, BookingRequest>();
-const frontDeskRequests = new Map<string, number>();
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: CLINIC_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
 });
@@ -41,11 +32,21 @@ export function getClinicSession(token: string) {
   return timingSafeEqual(expected, Buffer.from(hash, 'hex')) ? id : null;
 }
 
-function availableSlots(department: ClinicDepartment, now: Date) {
+function selectedAppointment(state: ClinicState) {
+  const reference = state.call.selected?.reference;
+  return reference ? state.appointments[reference] : undefined;
+}
+
+function showAppointment(state: ClinicState, appointment: Appointment, now = Date.now()) {
+  state.call.selected = { reference: appointment.reference, shownAt: now };
+  delete state.call.frontDeskUntil;
+}
+
+function availableSlots(state: ClinicState, department: ClinicDepartment, now: Date) {
   const dayOne = Date.parse(dateFormatter.format(now) + 'T00:00:00Z');
   const reserved = new Set<string>();
-  for (const [session, { receipt: appointment }] of appointments) {
-    if (Date.parse(appointment.endsAt) <= now.getTime()) appointments.delete(session);
+  for (const [reference, appointment] of Object.entries(state.appointments)) {
+    if (Date.parse(appointment.endsAt) <= now.getTime()) delete state.appointments[reference];
     else reserved.add(appointment.id);
   }
 
@@ -67,9 +68,9 @@ function availableSlots(department: ClinicDepartment, now: Date) {
   return slots;
 }
 
-export function findClinicSlots(session: string, search: SlotSearch, now = new Date()): SlotResults {
+function findSlots(state: ClinicState, search: SlotSearch, now: Date): SlotResults {
   const withinPeriod = (slot: Slot) => search.period === 'any' || (slot.time < '12:00' ? search.period === 'morning' : search.period === 'afternoon');
-  const candidates = availableSlots(search.department, now)
+  const candidates = availableSlots(state, search.department, now)
     .filter((slot) => (!search.date || slot.date >= search.date) && !search.avoidTimes.includes(slot.time));
   const matches = candidates.filter((slot) =>
     (!search.date || search.date === slot.date) && withinPeriod(slot) &&
@@ -83,73 +84,177 @@ export function findClinicSlots(session: string, search: SlotSearch, now = new D
     a.date.localeCompare(b.date) || Math.abs(toMinutes(a.time) - preferred) - Math.abs(toMinutes(b.time) - preferred),
   );
   const options = (matches.length ? matches : ranked).slice(0, 3);
-  for (const [id, offer] of offeredSlots) {
-    if (!offer.options.some((slot) => Date.parse(slot.startsAt) > now.getTime())) offeredSlots.delete(id);
-  }
-  if (options.length) offeredSlots.set(session, { search, options });
-  else offeredSlots.delete(session);
-  if (bookingRequests.get(session)?.result.status === 'search_again') bookingRequests.delete(session);
+  if (options.length) state.call.offer = { search, options, previousSlotId: selectedAppointment(state)?.id };
+  else delete state.call.offer;
+  if (state.call.request?.status === 'complete' && state.call.request.result.status === 'search_again') delete state.call.request;
   return { options, matches: matches.length > 0 };
 }
 
-function bookClinicSlot(session: string, { department, visitType, slotId }: BookingSelection, contact: PatientContact, now: Date) {
-  const existing = appointments.get(session)?.receipt;
+function bookClinicSlot(state: ClinicState, request: BookingSelection & { contact: BookingContact }, now: Date): BookingResult {
+  const { department, visitType, slotId, contact } = request;
+  const existing = selectedAppointment(state);
   if (existing) return { status: existing.id === slotId && existing.department === department && existing.visitType === visitType ? 'booked' : 'already_booked', appointment: existing } as const;
-  const offer = offeredSlots.get(session);
+  const offer = state.call.offer;
   const slot = offer?.options.find((option) => option.id === slotId);
   if (!offer || !slot || offer.search.department !== department || offer.search.visitType !== visitType) return { status: 'search_again' } as const;
-  if (!availableSlots(department, now).some((option) => option.id === slotId)) {
-    return { status: 'slot_taken', ...findClinicSlots(session, offer.search, now) } as const;
+  if (!availableSlots(state, department, now).some((option) => option.id === slotId)) {
+    return { status: 'slot_taken', ...findSlots(state, offer.search, now) } as const;
   }
   const appointment = {
     ...slot, visitType, reference: 'APPT-' + randomUUID().slice(0, 8).toUpperCase(),
-    bookedAt: now.getTime(), patientName: contact.patientName, phoneLastFour: contact.phone?.slice(-4),
+    bookedAt: now.getTime(), patientName: contact.patientName, phoneLastFour: contact.phoneLastFour,
   };
-  appointments.set(session, { receipt: appointment, phone: contact.phone });
-  offeredSlots.delete(session);
+  state.appointments[appointment.reference] = appointment;
+  showAppointment(state, appointment, now.getTime());
+  delete state.call.offer;
   return { status: 'booked', appointment } as const;
 }
 
-export function submitClinicBooking(session: string, selection: BookingSelection, contact: PatientContact, now?: Date) {
-  const submittedAt = now ?? new Date();
-  for (const [id, request] of bookingRequests) {
-    if (request.expiresAt <= submittedAt.getTime()) bookingRequests.delete(id);
+function finishPending(state: ClinicState, now: Date) {
+  const request = state.call.request;
+  if (request?.status === 'pending') {
+    const result = bookClinicSlot(state, request, now);
+    state.call.request = { department: request.department, visitType: request.visitType, slotId: request.slotId, status: 'complete', result };
   }
-  const existing = bookingRequests.get(session);
-  const sameSelection = existing?.slotId === selection.slotId && existing.department === selection.department && existing.visitType === selection.visitType;
-  if (existing && (existing.result.status === 'pending' || sameSelection)) {
-    return existing.result;
-  }
-  const requestId = randomUUID();
-  const request: BookingRequest = {
-    ...selection, result: { status: 'pending', requestId }, expiresAt: submittedAt.getTime() + SESSION_MS,
-  };
-  bookingRequests.set(session, request);
-  setImmediate(() => {
-    request.result = bookClinicSlot(session, selection, contact, now ?? new Date());
-  });
-  return request.result;
 }
 
-export function getClinicBookingStatus(session: string, slotId?: string) {
-  const request = bookingRequests.get(session);
-  return request && (!slotId || request.slotId === slotId) ? request.result : { status: 'idle' } as const;
+export function findClinicSlots(session: string, search: SlotSearch, now = new Date()) {
+  return withClinicState(session, state => {
+    finishPending(state, now);
+    return findSlots(state, search, now);
+  });
+}
+
+export async function submitClinicBooking(session: string, selection: BookingSelection, contact: { patientName: string; phone?: string }, now?: Date) {
+  const ack = await withClinicState(session, state => {
+    const previous = state.call.request;
+    if (previous?.status === 'pending') return { status: 'pending', requestId: previous.requestId } as const;
+    if (previous?.slotId === selection.slotId && previous.department === selection.department && previous.visitType === selection.visitType) {
+      return previous.result;
+    }
+    const requestId = randomUUID();
+    state.call.request = { ...selection, status: 'pending', requestId,
+      contact: { patientName: contact.patientName, phoneLastFour: contact.phone?.slice(-4) } };
+    return { status: 'pending', requestId } as const;
+  });
+  if (ack.status === 'pending') {
+    // Polling also completes the durable request if this process exits after the acknowledgement.
+    setImmediate(() => {
+      withClinicState(session, state => {
+        if (state.call.request?.status === 'pending' && state.call.request.requestId === ack.requestId) {
+          finishPending(state, now ?? new Date());
+        }
+      }).catch(() => console.error('Clinic booking completion deferred to the next status or receipt read.'));
+    });
+  }
+  return ack;
+}
+
+export function getClinicBookingStatus(session: string, slotId?: string, now = new Date()) {
+  return withClinicState(session, state => {
+    if (slotId && state.call.request?.slotId !== slotId) return { status: 'idle' } as const;
+    finishPending(state, now);
+    return state.call.request?.status === 'complete' ? state.call.request.result : { status: 'idle' } as const;
+  });
 }
 
 export function showClinicFrontDesk(session: string) {
-  const now = Date.now();
-  for (const [id, expires] of frontDeskRequests) {
-    if (expires <= now) frontDeskRequests.delete(id);
-  }
-  frontDeskRequests.set(session, now + SESSION_MS);
+  return withClinicState(session, state => { state.call.frontDeskUntil = Date.now() + SESSION_MS; });
 }
 
-export function getClinicReceipt(session: string) {
-  return {
-    appointment: appointments.get(session)?.receipt ?? null,
-    checking: getClinicBookingStatus(session).status === 'pending',
-    frontDesk: (frontDeskRequests.get(session) ?? 0) > Date.now(),
-  };
+type AppointmentLookup = { reference: string; lastName: string } | { patientName: string; date: string; time: string };
+
+function normalizeName(name: string) {
+  return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function lookupAppointment(state: ClinicState, lookup?: AppointmentLookup) {
+  if (state.call.request?.status === 'pending') {
+    finishPending(state, new Date());
+    return { status: 'booking_pending' } as const;
+  }
+  const now = Date.now();
+  let appointment: Appointment | undefined;
+  if (lookup && 'patientName' in lookup) {
+    const name = normalizeName(lookup.patientName);
+    for (const candidate of Object.values(state.appointments)) {
+      if (candidate.date !== lookup.date || candidate.time !== lookup.time ||
+          Date.parse(candidate.endsAt) <= now || normalizeName(candidate.patientName) !== name) continue;
+      if (appointment) return { status: 'needs_reference' } as const;
+      appointment = candidate;
+    }
+    if (!appointment) return { status: 'needs_reference' } as const;
+  } else {
+    appointment = lookup ? state.appointments[lookup.reference.trim().toUpperCase()] : selectedAppointment(state);
+    if (!appointment || Date.parse(appointment.endsAt) <= now) return { status: 'not_found' } as const;
+    const lastName = normalizeName(appointment.patientName).split(' ').at(-1);
+    if (lookup && normalizeName(lookup.lastName) !== lastName) return { status: 'not_found' } as const;
+  }
+  if (selectedAppointment(state)?.reference !== appointment.reference) {
+    delete state.call.request;
+    delete state.call.offer;
+  }
+  showAppointment(state, appointment);
+  return { status: 'found', appointment } as const;
+}
+
+function reschedule(state: ClinicState, reference: string, slotId: string, now: Date) {
+  if (state.call.request?.status === 'pending') {
+    finishPending(state, new Date());
+    return { status: 'booking_pending' } as const;
+  }
+  const appointment = selectedAppointment(state);
+  if (!appointment || appointment.reference !== reference.trim().toUpperCase() ||
+      Date.parse(appointment.startsAt) <= now.getTime()) return { status: 'not_found' } as const;
+  if (appointment.id === slotId) return { status: 'rescheduled', appointment } as const;
+  const offer = state.call.offer;
+  const slot = offer?.options.find(option => option.id === slotId);
+  if (!offer || !slot || offer.previousSlotId !== appointment.id ||
+      offer.search.department !== appointment.department || offer.search.visitType !== appointment.visitType) {
+    return { status: 'search_again' } as const;
+  }
+  if (!availableSlots(state, appointment.department, now).some(option => option.id === slotId)) {
+    return { status: 'slot_taken', ...findSlots(state, offer.search, now) } as const;
+  }
+  const updated = { ...appointment, ...slot };
+  state.appointments[appointment.reference] = updated;
+  showAppointment(state, updated, now.getTime());
+  delete state.call.offer;
+  delete state.call.request;
+  return { status: 'rescheduled', appointment: updated } as const;
+}
+
+export function lookupClinicAppointment(session: string, lookup?: AppointmentLookup) {
+  return withClinicState(session, state => lookupAppointment(state, lookup));
+}
+
+export function rescheduleClinicAppointment(session: string, reference: string, slotId: string, now = new Date()) {
+  return withClinicState(session, state => reschedule(state, reference, slotId, now));
+}
+
+export function resetClinicIntake(session: string) {
+  return withClinicState(session, state => {
+    if (state.call.request?.status === 'pending') {
+      finishPending(state, new Date());
+      return { status: 'booking_pending' } as const;
+    }
+    state.call = {};
+    return { status: 'ready' } as const;
+  });
+}
+
+export function getClinicReceipt(session: string, now = new Date()) {
+  return withClinicState(session, state => {
+    const checking = state.call.request?.status === 'pending';
+    const receipt = {
+      appointment: selectedAppointment(state) ?? null,
+      shownAt: state.call.selected?.shownAt,
+      checking,
+      frontDesk: (state.call.frontDeskUntil ?? 0) > now.getTime(),
+    };
+    if (checking) finishPending(state, now);
+    return receipt;
+  });
 }
 
 export function validVisitType(value: unknown): value is Appointment['visitType'] {

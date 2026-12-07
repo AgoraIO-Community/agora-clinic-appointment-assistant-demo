@@ -1,6 +1,6 @@
 {
   "name": "agora-clinic-appointment-assistant-demo",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Handle clinic questions and a complete simulated appointment conversation.",
   "private": true,
   "engines": {
@@ -39,6 +39,7 @@
     "autoprefixer": "^10.4.20",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "ioredis": "5",
     "lucide-react": "^0.454.0",
     "next": "^16.4.6",
     "react": "^19.0.0",

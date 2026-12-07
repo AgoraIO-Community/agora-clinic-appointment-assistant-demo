@@ -26,7 +26,7 @@ Use English for repository content, including documentation, code comments, UI c
 
 ## Demo scope
 
-The demo classifies routine office visits and follow-ups, checks a fixed fictional schedule, and confirms one booking per session. The receipt offers a Google Calendar link and records the user's calendar confirmation locally. Use sample information only. Existing appointment changes, clinical questions and unsupported visit types go to the clinic front desk. Prioritize emergency guidance immediately.
+The demo classifies routine office visits and follow-ups, checks a fixed fictional schedule, and shows one selected appointment at a time. The receipt offers a Google Calendar link and records the user's calendar confirmation locally. Use sample information only. The caller can find a sample booking by name and original time, with reference and last name as a fallback, change its time, or clear the intake for a separate booking. Cancellations, clinical questions and unsupported visit types go to the clinic front desk. Prioritize emergency guidance immediately.
 
 ## Start here
 
@@ -42,7 +42,7 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 - Remap the toolkit local uid=0 sentinel; keep interrupted turns. Preserve deliberate transcript history reading and restore following across hide/show only when it was previously active.
 - lib/agent-config.ts owns instructions and greeting; lib/prompt-context.ts owns concise conversation rules and business-local date/calendar context where present. lib/runtime-profile.ts owns non-secret provider defaults.
 - lib/scenario-knowledge.ts supplies static public prompt reference; it is not a live customer, stock or booking service.
-- Keep Agora startup independent of the clinic store. Voice tools are available when CLINIC_TOOL_BASE_URL is configured. The clinic API keeps sample bookings in one server process and the page retains its current receipt.
+- Keep Agora startup independent of the clinic store. Voice tools are available when CLINIC_TOOL_BASE_URL is configured. On Vercel the clinic API requires server-side REDIS_URL. Each call retains its own receipt selection and pending requests. Appointments are shared for verified lookup and rescheduling.
 - NEXT_PUBLIC_AGORA_APP_ID is public and required at build/runtime. Keep NEXT_AGORA_APP_CERTIFICATE and optional vendor keys server-only. Never log, commit or screenshot credentials.
 - Sample token/start/stop endpoints are not production login or abuse controls. Provider retention is external to this source. Keep missing measurements unknown and Inspector outcomes manual.
 - Keep Inspector, Build, adopted UIkit source, source licenses and Docker support.

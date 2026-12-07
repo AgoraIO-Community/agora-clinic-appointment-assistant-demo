@@ -12,11 +12,11 @@ Run the app using [local setup](README.md#run-it). Choose `Talk to clinic recept
 - I would like to discuss a routine appointment.
 - Someone has severe chest pain. What should I do?
 
-After booking, select **Add to Google Calendar**. Return to the conversation and choose **I added it** or **Skip** to see the appointment summary.
+After booking, review the appointment card or select **Add to Google Calendar**. Ask to look up or change the booking. In a new call, use the sample patient name and original date and time from the card. Keep the reference handy if the assistant needs it.
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and serves the fictional clinic booking API. Run the demo as one instance so booking and receipt reads use the same in-memory schedule.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and serves the fictional clinic booking API. Set REDIS_URL on Vercel so booking, rescheduling, and receipt reads use the same schedule across instances.
 
 Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
 
