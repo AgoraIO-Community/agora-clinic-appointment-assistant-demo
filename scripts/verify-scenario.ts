@@ -45,4 +45,10 @@ assert.equal(
 );
 assert.equal(normalizeTranscriptSpacing('First line.\n\nSecond  line.'), 'First line.\n\nSecond line.');
 assert.equal(formatAssistantTranscript('A follow-up visit at 10:30 AM.'), 'A follow-up visit at 10:30 AM.');
+const transcript = 'I found three openings:1. **09:30 AM** on December 4th2. **11:00 AM** on December 4th3. **02:00 PM** on December 4thWhich one would you like to book?';
+const formatted = 'I found three openings:\n1. 09:30 AM on December 4th\n2. 11:00 AM on December 4th\n3. 02:00 PM on December 4th\n\nWhich one would you like to book?';
+assert.equal(formatAssistantTranscript(transcript), formatted);
+assert.equal(formatAssistantTranscript(formatted), formatted);
+assert.equal(formatAssistantTranscript('1. **Tomorrow morning** at the clinicCould you come in?'), '1. Tomorrow morning at the clinic\n\nCould you come in?');
+assert.equal(formatAssistantTranscript('Doctor Will Smith is available.'), 'Doctor Will Smith is available.');
 console.log('Clinic transcript formatting checks passed.');

@@ -8,8 +8,7 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     throw new Error('CLINIC_TOOL_BASE_URL must be a public HTTPS origin.');
   }
 
-  function tool(action: string, name: string, description: string, properties: Record<string, unknown>): LlmTool {
-    const required = Object.keys(properties);
+  function tool(action: string, name: string, description: string, properties: Record<string, unknown>, required = Object.keys(properties)): LlmTool {
     return {
       type: 'function',
       function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
@@ -24,7 +23,16 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
   const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
   const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
   return [
-    tool('search', 'search_clinic_schedule', 'Find openings with the caller’s stated preferences. If matches is false, options are alternatives.', {
+    // An explicit "any" has the same meaning as omission. Only bind the two required fields.
+    tool('search', 'search_earliest_clinic_openings', 'Find the first available openings when the caller has no scheduling preferences.', {
+      department, visitType, period: { type: 'string', enum: ['any'] },
+    }, ['department', 'visitType']),
+    tool('search', 'search_dated_clinic_openings', 'Find openings on a given Boston date, optionally limited to morning or afternoon. Use any for the whole day.', {
+      department, visitType,
+      date: { type: 'string', description: 'Requested Boston date as YYYY-MM-DD' },
+      period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
+    }),
+    tool('search', 'search_clinic_schedule', 'Find openings for an exact time, excluded times, or a time of day without a date. Put department, visitType and all stated preferences inside input. If matches is false, options are alternatives.', {
       input: {
         type: 'object',
         properties: {

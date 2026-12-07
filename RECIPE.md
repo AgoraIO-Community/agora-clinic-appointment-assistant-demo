@@ -16,7 +16,7 @@ After booking, review the appointment card or select **Add to Google Calendar**.
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and serves the fictional clinic booking API. Run the demo as one instance so booking and receipt reads use the same in-memory schedule.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and serves the fictional clinic booking API. Set REDIS_URL on Vercel so booking, rescheduling, and receipt reads use the same schedule across instances.
 
 Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
 

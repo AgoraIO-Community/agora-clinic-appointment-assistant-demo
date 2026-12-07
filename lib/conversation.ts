@@ -23,6 +23,8 @@ export function formatAssistantTranscript(text: string): string {
     .replace(/(?:\n[ \t]*|[ \t]*)-[ \t]+(?=\*\*[^*\n]+:\*\*)/g, '\n• ')
     .replace(/\*\*([^*\n]+)\*\*(?=(?:Which|Would|Shall)\b)/g, '$1\n\n')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    // A flattened list can end in a date or other plain text before the next question.
+    .replace(/^((?:[1-9]\. |• )[^\n]*?[a-z0-9.!?)])(?=(?:Which|Would|Shall|Do|Does|Can|Could|Is|Are|What|When|Will|Should)\b)/gm, '$1\n\n')
     .replace(/(\d{1,2}:\d{2}[ \t]+(?:AM|PM))(?=(?:Which|Would|Shall)\b)/g, '$1\n\n')
     .trim();
 }

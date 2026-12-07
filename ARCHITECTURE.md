@@ -16,7 +16,9 @@ The page requests an RTC/RTM token and starts the managed Agent using requester_
 
 ## State
 
-Scenario instructions and static public reference material are bundled with the app. The transcript, Inspector and calendar confirmation state live in browser memory. The clinic API keeps offers and demo appointments in one server process. A restart resets the schedule. Route voice tools and browser receipt reads to the same app instance.
+Scenario instructions and static public reference material are bundled with the app. The transcript, Inspector and calendar confirmation state live in browser memory. On Vercel the clinic API stores per-call offers, booking requests and receipt selections in Redis. The fictional calendar is shared across calls. Booking and rescheduling update the session and calendar atomically. Only the last four digits of the optional callback number are stored.
+
+Earliest-opening and dated searches bind their required top-level arguments to the existing REST search action. For exact times, exclusions or an undated time of day, the REST tool binds one required `input` object containing the caller’s preferences. A missing variable in an Agora REST template fails before the clinic receives the request. See [Agora custom tools](https://docs.agora.io/en/ai/build/tools/custom-tools).
 
 ## Ownership and invariants
 
@@ -26,7 +28,7 @@ LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subsc
 
 The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js signs credentials, starts and stops the managed Agent, and serves the fictional scheduling API.
 
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. Run the booking demo as one instance. Set CLINIC_TOOL_BASE_URL to its public HTTPS origin to enable booking via Agora voice tools. Verify actual speech and hosted access separately.
+Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. Set the server-side REDIS_URL for each hosted environment. A local single-process demo can use memory when Redis is omitted. Set CLINIC_TOOL_BASE_URL to its public HTTPS origin to enable booking via Agora voice tools. Verify actual speech and hosted access separately.
 
 ## Usage FAQ ownership
 
@@ -38,7 +40,7 @@ The assistant handles clinic information and administrative visit classification
 
 For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-Sample bookings are indexed by reference. A voice session selects a previous booking when the sample patient name and original Boston date and time match one record. If that lookup cannot select a record, use the booking reference and sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. Existing records remain available in the same backend process.
+Sample bookings are indexed by reference. A voice session selects a previous booking when the sample patient name and original Boston date and time match one record. If that lookup cannot select a record, use the booking reference and sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. A returning call can look up the appointment from any backend process using the same Redis store.
 
 The browser polls the session for booking progress and displays the selected appointment as a card. The card shows the reference, the appointment details and an optional Google Calendar action. A sample callback number is displayed by its last four digits.
 
@@ -52,8 +54,8 @@ The Agent start/stop routes explicitly mint tokens with `ConvoAITokenBuilder.bui
 
 The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including the latest typescript-estree 8.72.2 dependency range. A parent-scoped pnpm override selects minimatch 11.0.1 only for `@typescript-eslint/typescript-estree>minimatch`; it does not replace unrelated consumers. Node.js 24 satisfies its runtime requirement, and the caller uses the retained CommonJS `minimatch` function with `dot: true`. Recheck and remove this compatibility override when the upstream dependency range includes a patched version. Run the complete verification suite and an official-registry audit after lockfile updates.
 
-## Hosted demo with a single-instance backend
+## Optional separate API origin
 
-The Vercel deployment can serve the web page while a single Next.js instance owns session state. Deploy this same app on that instance using the existing Dockerfile. Configure `CLINIC_TOOL_BASE_URL` on the backend to its own public HTTPS origin. Set `DEMO_STATEFUL_API_ORIGIN` on the Vercel frontend at build time to the backend origin. Both builds must use the same Agora App ID. Browser API requests keep their existing paths. The frontend routes agent startup, token issuance, shutdown and business API requests to the backend, and Agora tool callbacks go directly to that origin. Keep this setting empty on the backend.
+The frontend can route its existing API paths to a separate backend by setting DEMO_STATEFUL_API_ORIGIN at build time. Configure CLINIC_TOOL_BASE_URL on the backend to its public HTTPS origin. Keep DEMO_STATEFUL_API_ORIGIN empty when the frontend and API share a deployment.
 
 Check the hosted flow by starting a session from Vercel, completing the business transaction, and verifying that the transcript displays the resulting receipt.

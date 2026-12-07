@@ -130,7 +130,7 @@ flowchart TB
   Reference[同梱のシナリオ資料] -->|プロンプトのコンテキスト| Server
 ```
 
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。このデモでは固定の予約枠を使用し、予約はサーバーのメモリに保存されます。音声予約を有効にするには、CLINIC_TOOL_BASE_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。このデモでは固定の予約枠を使用し、Vercel ではサーバー側の REDIS_URL を設定すると、複数のインスタンスで予約を共有できます。音声予約を有効にするには、CLINIC_TOOL_BASE_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
 <a id="faq-and-limitations"></a>
 

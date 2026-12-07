@@ -120,7 +120,7 @@ flowchart TB
   Reference[Bundled scenario reference] -->|Prompt context| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and keeps bookings in memory. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and uses server-side REDIS_URL on Vercel to share bookings across instances. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
