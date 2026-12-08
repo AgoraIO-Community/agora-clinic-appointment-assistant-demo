@@ -83,7 +83,11 @@ export async function POST(request: NextRequest) {
       return response({ error: 'Check the phone number or leave it blank.' }, 400);
     }
     const phone = digits ? (trimmedPhone.startsWith('+') ? '+' : '') + digits : undefined;
-    return response(await submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone }));
+    const result = await submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone });
+    if (result.status === 'booking_conflict') {
+      return response({ ...result, error: 'Another booking was already submitted. Review the current appointment before changing the request.' }, 409);
+    }
+    return response(result);
   }
   if (body.action !== 'search') return response({ error: 'Unknown action.' }, 400);
   const { date: day = '', preferredTime = '', period = 'any', avoidTimes = [] } = input;

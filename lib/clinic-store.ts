@@ -1,4 +1,4 @@
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 import type { Appointment, Slot, SlotResults, SlotSearch } from './clinic-schedule';
 
 export type BookingSelection = Pick<SlotSearch, 'department' | 'visitType'> & { slotId: string };
@@ -46,7 +46,11 @@ export async function withClinicState<T>(session: string, action: (state: Clinic
   const calendarKey = namespace + ':appointments';
   const url = process.env.REDIS_URL;
   if (!url && process.env.VERCEL_ENV) throw new Error('REDIS_URL is required for hosted clinic booking.');
-  const redis = url ? runtime.clinicRedis ??= new Redis(url, { maxRetriesPerRequest: 1, connectTimeout: 4000 }) : undefined;
+  if (url && !runtime.clinicRedis) {
+    const { default: RedisClient } = await import('ioredis');
+    runtime.clinicRedis ??= new RedisClient(url, { maxRetriesPerRequest: 1, connectTimeout: 4000 });
+  }
+  const redis = url ? runtime.clinicRedis : undefined;
   if (!redis) {
     for (const [key, entry] of local) if (entry.expires <= Date.now()) local.delete(key);
   }

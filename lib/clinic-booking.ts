@@ -128,13 +128,22 @@ export function findClinicSlots(session: string, search: SlotSearch, now = new D
 export async function submitClinicBooking(session: string, selection: BookingSelection, contact: { patientName: string; phone?: string }, now?: Date) {
   const ack = await withClinicState(session, state => {
     const previous = state.call.request;
-    if (previous?.status === 'pending') return { status: 'pending', requestId: previous.requestId } as const;
-    if (previous?.slotId === selection.slotId && previous.department === selection.department && previous.visitType === selection.visitType) {
+    const sameSelection = previous?.slotId === selection.slotId && previous.department === selection.department && previous.visitType === selection.visitType;
+    const patientName = contact.patientName.trim().replace(/\s+/g, ' ');
+    const phoneLastFour = contact.phone?.replace(/\D/g, '').slice(-4);
+    const sameContact = (saved: BookingContact) => normalizeName(saved.patientName) === normalizeName(patientName)
+      && saved.phoneLastFour === phoneLastFour;
+    if (previous?.status === 'pending') {
+      if (!sameSelection || !sameContact(previous.contact)) return { status: 'booking_conflict' } as const;
+      return { status: 'pending', requestId: previous.requestId } as const;
+    }
+    if (previous?.status === 'complete' && sameSelection) {
+      if ('appointment' in previous.result && !sameContact(previous.result.appointment)) return { status: 'booking_conflict' } as const;
       return previous.result;
     }
     const requestId = randomUUID();
     state.call.request = { ...selection, status: 'pending', requestId,
-      contact: { patientName: contact.patientName, phoneLastFour: contact.phone?.slice(-4) } };
+      contact: { patientName, phoneLastFour } };
     return { status: 'pending', requestId } as const;
   });
   if (ack.status === 'pending') {
@@ -245,15 +254,13 @@ export function resetClinicIntake(session: string) {
 
 export function getClinicReceipt(session: string, now = new Date()) {
   return withClinicState(session, state => {
-    const checking = state.call.request?.status === 'pending';
-    const receipt = {
+    finishPending(state, now);
+    return {
       appointment: selectedAppointment(state) ?? null,
       shownAt: state.call.selected?.shownAt,
-      checking,
+      checking: false,
       frontDesk: (state.call.frontDeskUntil ?? 0) > now.getTime(),
     };
-    if (checking) finishPending(state, now);
-    return receipt;
   });
 }
 

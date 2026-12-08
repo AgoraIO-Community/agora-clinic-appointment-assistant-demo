@@ -20,10 +20,16 @@ async function verifyScheduling() {
   const submitted = await submitClinicBooking('first', selected, contact, now);
   assert.equal(submitted.status, 'pending');
   assert.deepEqual(await submitClinicBooking('first', selected, contact, now), submitted);
+  assert.equal((await submitClinicBooking('first', { ...selected, slotId: 'another-slot' }, contact, now)).status, 'booking_conflict');
+  assert.equal((await submitClinicBooking('first', selected, { patientName: 'Other Patient' }, now)).status, 'booking_conflict');
+  const completedReceipt = await getClinicReceipt('first', now);
+  assert.equal(completedReceipt.checking, false);
+  assert.equal(completedReceipt.appointment?.patientName, contact.patientName);
   await setImmediate();
   const booked = await getClinicBookingStatus('first', slot.id, now);
   assert.equal(booked.status, 'booked');
   assert.deepEqual(await submitClinicBooking('first', selected, contact, now), booked);
+  assert.equal((await submitClinicBooking('first', selected, { ...contact, phone: '7777' }, now)).status, 'booking_conflict');
   assert.equal((await getClinicBookingStatus('first', 'different-slot', now)).status, 'idle');
   await submitClinicBooking('second', selected, contact, now);
   await setImmediate();
