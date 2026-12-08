@@ -6,9 +6,9 @@
 
 Agora と Next.js で構築したクリニック受付の音声 AI デモです。架空のクリニックについて質問し、受診希望日を相談して、スタッフへの確認事項を整理できます。
 
-**[デモを試す →](https://agora-clinic-appointment-assistant.vercel.app)**
+**[デモを試す →](https://agora-clinic-appointment-assistant.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
-**[Agora Recipes で音声 AI デモをもっと探す →](https://recipes.agora.io/)**
+**[Agora Recipes で音声 AI デモをもっと探す →](https://recipes.agora.io/topics/popular-use-cases?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_topics_v1#recipes)**
 
 [![Agora](https://img.shields.io/badge/Voice_AI-Agora-099DFD)](https://www.agora.io/en/products/conversational-ai-engine/)
 [![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)

@@ -6,9 +6,9 @@
 
 基于 Agora 和 Next.js 的诊所前台语音 AI 演示。了解虚构诊所、讨论期望就诊时间，并整理需要向诊所工作人员确认的问题。
 
-**[在线体验 →](https://agora-clinic-appointment-assistant.vercel.app)**
+**[在线体验 →](https://agora-clinic-appointment-assistant.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
-**[在 Agora Recipes 探索更多语音 AI 演示 →](https://recipes.agora.io/)**
+**[在 Agora Recipes 探索更多语音 AI 演示 →](https://recipes.agora.io/topics/popular-use-cases?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_topics_v1#recipes)**
 
 [![Agora](https://img.shields.io/badge/Voice_AI-Agora-099DFD)](https://www.agora.io/en/products/conversational-ai-engine/)
 [![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)
