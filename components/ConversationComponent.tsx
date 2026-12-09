@@ -48,7 +48,8 @@ import {
   type ModuleMetric,
   type TurnMeasurement,
 } from '@/lib/inspection';
-import { QuickstartTranscriptPanel } from './QuickstartTranscriptPanel';
+import { ClinicCaptions } from './ClinicCaptions';
+import { latestClinicCaptionTurn } from './clinic-caption-turn';
 import type { ConversationComponentProps } from '@/types/conversation';
 
 // Cap the displayed issues list to avoid overwhelming the UI during a cascade of errors.
@@ -496,6 +497,11 @@ export default function ConversationComponent({
     return getCurrentInProgressMessage(transcript);
   }, [transcript]);
 
+  // Transcript history stays intact for Inspector; the main UI shows only the
+  // latest actual turn. Array order is the toolkit's chronological order, so an
+  // interrupted stale partial cannot override a newer turn.
+  const captionTurn = useMemo(() => latestClinicCaptionTurn(transcript, agentUID), [transcript, agentUID]);
+
   // Publish local mic once the track exists; usePublish waits for RTC connection.
   usePublish([localMicrophoneTrack]);
 
@@ -724,24 +730,9 @@ export default function ConversationComponent({
         </div>
       }
       transcriptPanel={
-        <>
-          <QuickstartTranscriptPanel
-            messageList={messageList}
-            currentInProgressMessage={currentInProgressMessage}
-            agentUID={agentUID}
-            state={voiceState}
-            hidden={!conversationOpen}
-            agentRun={clinicReceipt}
-          />
-          {!conversationOpen ? (
-            <div className="demo-hidden-transcript">
-              <p>Transcript is hidden.</p>
-              <button type="button" onClick={() => setConversationOpen(true)}>
-                Show conversation
-              </button>
-            </div>
-          ) : null}
-        </>
+        <div className="clinic-session-content">
+          {clinicReceipt?.content}
+        </div>
       }
       audio={
         <div className="hidden">
@@ -751,13 +742,16 @@ export default function ConversationComponent({
         </div>
       }
       controls={
+        <>
+        <ClinicCaptions turn={captionTurn} state={voiceState} interruptions={interruptions} visible={conversationOpen} />
+        {!conversationOpen ? <p className="clinic-captions-hidden">Captions are hidden. Use the caption button to show the current turn.</p> : null}
         <VoiceDock
           state={voiceState}
           microphoneState={microphoneState}
           ending={ending}
           micPending={micPending}
           conversationOpen={conversationOpen}
-          conversationId="scenario-transcript"
+          conversationId="clinic-live-captions"
           onToggleVoice={handleMicToggle}
           onEnd={handleEndConversation}
           onBuild={onBuild}
@@ -766,6 +760,7 @@ export default function ConversationComponent({
             <MicrophoneSelector localMicrophoneTrack={localMicrophoneTrack} />
           }
         />
+        </>
       }
     />
   );

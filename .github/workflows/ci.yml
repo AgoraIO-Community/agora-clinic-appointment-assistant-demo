@@ -24,6 +24,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Configure synthetic credentials for local checks only
         run: |
-          printf 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\n' > .env.local
+          printf 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\nCAL_API_KEY=cal_test_offline_fixture\nCAL_EVENT_TYPE_ID=123\n' > .env.local
       - run: pnpm run verify
       - run: pnpm run npm:test

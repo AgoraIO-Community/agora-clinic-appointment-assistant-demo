@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Ask clinic questions, confirm a demo visit type and find an opening in the fictional clinic schedule. Use sample information only.
+Ask clinic questions and complete an appointment lifecycle through agent tools: find an opening, book, retrieve, reschedule and cancel. Cal.com supplies availability and creates real demo calendar events for the fictional clinic. Use sample patient details and no medical records.
 
 ## 2. Try the Demo
 
@@ -12,11 +12,13 @@ Run the app using [local setup](README.md#run-it). Choose `Talk to clinic recept
 - I would like to discuss a routine appointment.
 - Someone has severe chest pain. What should I do?
 
-After booking, review the appointment card or select **Add to Google Calendar**. Ask to look up or change the booking. In a new call, use the sample patient name and original date and time from the card. Keep the reference handy if the assistant needs it.
+After booking, review the server-confirmed appointment card. Enter a sample name and your email before the call. To retrieve an existing visit, request an email verification code, enter it in the on-screen form, and ask the agent to check, reschedule or cancel your appointment. Returning lookup covers upcoming/pending appointments, not full past/cancelled history. There is no need to remember a booking reference.
+
+The agent can collect a brief optional reason for the visit and read it back before confirmation. The receipt shows that caller-supplied reason. Cal.com receives the visit type and reason as readable booking notes, while structured metadata preserves the intake labels. A short fictional example such as “Routine follow-up to discuss the previous visit” is sufficient; no detailed medical history or transcript is needed.
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and serves the fictional clinic booking API. Set REDIS_URL on Vercel so booking, rescheduling, and receipt reads use the same schedule across instances.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes Cal.com appointment operations. The default deployed recipe uses one long-lived Node process with in-memory sessions, operation state and verification limits. Redis is optional for this topology; set REDIS_URL before adding API instances or running the API on Vercel. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.
 
 Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
 
@@ -28,8 +30,12 @@ Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Convers
 | --- | --- | --- |
 | `NEXT_PUBLIC_AGORA_APP_ID` | Yes | Public; build and runtime |
 | `NEXT_AGORA_APP_CERTIFICATE` | Yes | Server runtime only |
+| `CAL_API_KEY` | Yes | Server runtime only |
+| `CAL_EVENT_TYPE_ID` | Yes | Server runtime only |
 
-Set CLINIC_TOOL_BASE_URL to the app's public HTTPS origin to enable voice booking.
+Set `AGENT_TOOL_SERVER_URL` to the app's public HTTPS origin to enable voice booking. See [Cal.com setup](README.md#calcom-calendar) for the required server-only `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`. Missing calendar configuration disables the appointment entry flow; there is no simulated provider fallback. One 30-minute event type represents one clinician; department labels do not create separate live calendars. `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` enable server RTM notifications; otherwise use the clearly labelled snapshot refresh fallback.
+
+`AGENT_TOOL_SERVER_URL` names the public tool-server origin for Agora callbacks; `/api/clinic` is appended. Use this exact variable name locally and in deployment settings. A blank/unset value disables voice tools; an invalid nonblank origin is an error. The default Next.js server handles both agent token/start/stop and tools. `DEMO_STATEFUL_API_ORIGIN` is an optional frontend build-time proxy for all app APIs; leave it empty unless using a separate frontend. This is not a tool-only service split: startup and tools still need the same initialized clinic session state.
 
 ## 5. Quick Start
 
@@ -39,11 +45,11 @@ pnpm run doctor
 pnpm run dev
 ~~~
 
-Create .env.local from env.local.example only when absent, fill the two required values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
+Create .env.local from env.local.example only when absent, fill the required Agora and Cal.com values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
 
 ## 6. How It Works
 
-The start action requests a combined RTC/RTM token and starts the managed Agent. The assistant confirms the visit type, reads back a real opening from the demo schedule, and books it after explicit confirmation.
+The start action requests a combined RTC/RTM token and starts the managed Agent. The assistant confirms the visit type, reads back a server-returned opening, and calls the booking tool after explicit confirmation. The server owns provider credentials, validates offers and identity, executes the operation and returns only safe appointment fields. A provider timeout can leave an uncertain outcome; check the existing operation instead of submitting a duplicate booking.
 
 See [current capabilities](README.md#what-you-can-do) for the conversation boundary and [verification guidance](AGENTS.md#verification-and-maintenance) for checks.
 
@@ -51,14 +57,24 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 ## 7. Customize for Your Business
 
-Update the role and instructions in lib/agent-config.ts, the fictional schedule in lib/clinic-booking.ts and the scenario entry in lib/presentation.ts.
+Update the role and instructions in `lib/agent-config.ts`, the signed session helpers in `lib/clinic-session.ts`, the Cal.com boundary in `lib/cal-provider.ts` / `lib/clinic-cal.ts`, and the scenario entry in `lib/presentation.ts`. Preserve verified-email ownership in `lib/clinic-identity.ts`; never replace it with name-only lookup. Codes must stay out of model context. Multiple clinicians, waitlists, reminders and staff work queues are extensions, not implemented integrations.
 
 ## 8. Deployment & Validation
 
-Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
+Use the [single-instance deployment](README.md#deploy-single-instance) with REDIS_URL empty: one Node worker/container, one replica, and the same backend for browser APIs and Agora callbacks. No new storage service is needed. Restarts erase calls, verification/replay controls and safe-retry records; Cal.com appointments remain. End calls before redeploying, then start a new call, verify email and retrieve existing appointments. Never assume an interrupted provider write failed or blindly repeat it after restart.
 
-Mocked startup and build checks do not establish real speech quality or hosted connectivity. Verify actual two-way speech, transcript, interruptions, error handling and clean stop with real project credentials.
+A separate Next.js frontend may use DEMO_STATEFUL_API_ORIGIN to proxy every clinic route to that backend. Native Vercel APIs or multiple workers need Redis. Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
+
+Test book → retrieve in a new verified call → reschedule → cancel → released availability. Include another email, expired/wrong/reused code, concurrent changes, duplicate requests, provider timeouts and missed RTM messages. Mocked startup and build checks do not establish real speech quality or hosted connectivity. Verify actual two-way speech, transcript, interruptions, error handling and clean stop with real project credentials.
 
 ## Usage FAQ
 
 Choose FAQ in the header to read scenario-specific usage answers in a right-side drawer. It is available before starting a conversation and does not start a session.
+
+## Appointment workspace
+
+The main view shows offered days and slots, a tentative selection, visit details and the confirmed receipt. Current-turn captions replace the default chat panel; full history stays in Inspector. Captions collapse after the final linger and support long-turn scrollback/resume.
+
+A clicked opening calls signed `select_slot`, which validates the current offer without booking. The browser refreshes its snapshot and delivers the returned intent through toolkit `sendText` using `APPEND`. The agent calls `show_selected_clinic_opening` before confirmation; voice choices use `select_clinic_opening`. Booking and rescheduling stay server tools. Search snapshots carry up to 224 offered openings; the model receives at most three examples plus exact contiguous windows. New searches and expired offers clear stale selections. Pending, expired and empty searches have distinct UI states. This uses event-driven snapshot recovery, without polling or reminders.
+
+The single-column UI uses week/month overview → day with six openings per page → tentative review → receipt. Unknown dates send deliberate search intent; dots mark returned openings only. The state-driven visualizer remains visible, with separately labelled You / AI receptionist current-turn captions. Details expand on demand; compactness never authorizes hiding errors or restricting accessible scrolling.

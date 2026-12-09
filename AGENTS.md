@@ -26,7 +26,21 @@ Use English for repository content, including documentation, code comments, UI c
 
 ## Demo scope
 
-The demo classifies routine office visits and follow-ups, checks a fixed fictional schedule, and shows one selected appointment at a time. The receipt offers a Google Calendar link and records the user's calendar confirmation locally. Use sample information only. The caller can find a sample booking by name and original time, with reference and last name as a fallback, change its time, or clear the intake for a separate booking. Cancellations, clinical questions and unsupported visit types go to the clinic front desk. Prioritize emergency guidance immediately.
+The demo handles routine appointment administration for a fictional U.S. clinic, without medical care. Cal.com is the sole calendar integration and searches, books, retrieves, reschedules and cancels actual demo calendar events. It uses one 30-minute event type/calendar owner; Adult care/Pediatrics and visit types are intake labels, not independent live resources. Keep emergency guidance and clinical/staff fallback intact.
+
+## Cal.com integration
+
+Developers configure their own free individual Cal.com account and Google/Outlook calendar for a single-clinician demo; see [setup](README.md#calcom-calendar). Do not add a simulated runtime fallback. Missing Cal.com configuration must be explicit. The demo requires server-only `CAL_API_KEY`, `CAL_EVENT_TYPE_ID`, and a reachable `AGENT_TOOL_SERVER_URL`. Use a dedicated demo destination/conflict calendar, 30-minute single-attendee event type, and America/New_York schedule.
+
+- Bind the name/email entered before the call to server state. Returning Cal.com appointments require successful native email-code verification. Never authorize lookup/change with a model-provided email, patient name or reference alone. Email verification proves contact access, not legal/patient identity; use front-desk fallback when the caller cannot access the mailbox.
+- Keep codes in the browser verification request and server validation only, never transcripts/model context, logs or exports. Codes can repeat in Cal.com's 15-minute window; rejected reuse needs the documented wait/original-call recovery, not bypassing verification.
+- Execute mutations in server tools, return sanitized structured results to the model, and notify the UI after commit. RTM events invalidate the view; authenticated snapshots supply authoritative state. Preserve manual/reconnect recovery and never infer a save from transcripts.
+- Collect an optional short caller-supplied reason for the visit and read it back with the visit type before booking. Send the readable visit summary in Cal.com's enabled `notes` booking field, retain the structured intake data, and show the returned reason on the receipt. Never invent a diagnosis, copy a transcript into the notes, or claim the intake labels represent separate live clinician resources.
+- Keep credentials in gitignored `.env.local`. `AGORA_CUSTOMER_ID`/`AGORA_CUSTOMER_SECRET` enable server RTM publishing; without them, label the manual refresh fallback honestly. Verify the complete lifecycle separately from mocked/provider-only checks.
+
+## Endpoint configuration
+
+Use `AGENT_TOOL_SERVER_URL` for the public HTTPS origin called by Agora; the app appends `/api/clinic`. Use this exact variable name in runtime code, environment templates and deployment workflows. A blank/unset value disables voice tools; reject invalid nonblank origins. Do not add compatibility aliases. Token/start/stop and tools use the same Next.js backend and session store by default. `DEMO_STATEFUL_API_ORIGIN` is a separate frontend build-time proxy for all app APIs, not a tool-only endpoint; leave it empty on the backend. Do not claim a separately hosted tool service without implementing its session-bootstrap/state contract.
 
 ## Start here
 
@@ -42,7 +56,7 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 - Remap the toolkit local uid=0 sentinel; keep interrupted turns. Preserve deliberate transcript history reading and restore following across hide/show only when it was previously active.
 - lib/agent-config.ts owns instructions and greeting; lib/prompt-context.ts owns concise conversation rules and business-local date/calendar context where present. lib/runtime-profile.ts owns non-secret provider defaults.
 - lib/scenario-knowledge.ts supplies static public prompt reference; it is not a live customer, stock or booking service.
-- Keep Agora startup independent of the clinic store. Voice tools are available when CLINIC_TOOL_BASE_URL is configured. On Vercel the clinic API requires server-side REDIS_URL. Each call retains its own receipt selection and pending requests. Appointments are shared for verified lookup and rescheduling.
+- Keep Agora startup independent of the clinic store. Voice tools are available when AGENT_TOOL_SERVER_URL is configured. A deployed single Node process or Docker container uses memory when REDIS_URL is empty. Keep exactly one replica and worker; no clustering or autoscaling. On Vercel or multiple API processes, shared state requires server-side REDIS_URL. Restarts clear sessions, verification/replay controls, retry records; real Cal.com appointments remain. Stop active calls before planned restarts and retrieve existing appointments after fresh verification instead of blindly retrying uncertain writes. Each call retains its own receipt selection and pending requests. Cal.com queries and mutations are restricted to the configured event type and verified contact, or bookings created in the current signed session.
 - NEXT_PUBLIC_AGORA_APP_ID is public and required at build/runtime. Keep NEXT_AGORA_APP_CERTIFICATE and optional vendor keys server-only. Never log, commit or screenshot credentials.
 - Sample token/start/stop endpoints are not production login or abuse controls. Provider retention is external to this source. Keep missing measurements unknown and Inspector outcomes manual.
 - Keep Inspector, Build, adopted UIkit source, source licenses and Docker support.
@@ -51,7 +65,7 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 
 Keep `lib/agent-config.ts` as the prompt entry point. Use `lib/scenario-knowledge.ts` for public scenario material and `lib/prompt-context.ts` for concise conversation rules and business-local date/calendar context. Keep the source classification visible in the prompt: configured fictional business facts and static public references are not live customer records.
 
-Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty and the fictional booking boundary. Only describe appointment availability returned by the clinic API. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
+Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty, the fictional clinic boundary and explicit confirmation before real calendar changes. Only describe appointment availability returned by the clinic API. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
 
 ## Public presentation ownership
 
@@ -108,3 +122,11 @@ The header countdown sits immediately before connection status in 12px muted tex
 ## npm scaffold releases
 
 The application remains private. In the upstream Community repository, `pnpm run npm:build` creates the separate public creator package and `pnpm run npm:test` tests the installed tarball offline. Generated projects omit `scripts/npm/`, those two npm scripts, the npm release workflow, the official production deployment workflow and maintainer-only release documentation. They retain application verification, general CI and Docker verification. See the upstream [release setup](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md) for publishing and official website deployment. The official deployment workflow filters main updates by runtime/build paths and calls CI before publishing; README-only updates do not deploy. Keep native Vercel Git deployment disconnected for the official site. Do not publish or change remote configuration without separate authorization.
+
+## Clinic workspace override
+
+For this clinic, use the appointment workspace and current-turn captions instead of a default transcript panel, including after a call ends. Preserve complete normalized history internally for Inspector. This presentation rule overrides generic transcript-panel wording above. Verify desktop/mobile text growth, hidden arrivals, expiry, interruptions, deliberate scrollback, Follow current turn and reachability of all controls. TEXT-mode helper status alone is not partial/final truth: use metadata.final / metadata.turn_status and uid + turn_id + stream_id identity.
+
+Display only the current authenticated snapshot’s offered openings. Distinguish searching, no results, expired offers, tentative selections and confirmed receipts. A clicked slot calls signed `select_slot`, then sends the returned user intent through toolkit `sendText` with `APPEND`; this never books. The agent reads `show_selected_clinic_opening` before confirming and mutating. Date requests are deliberate user messages. Do not infer appointments from transcript text or optimistically show a booking. Preserve RTM invalidation and snapshot recovery without polling. Availability summaries must respect actual contiguous windows and active search filters. No reminder UI or calendar webhook is part of this recipe.
+
+Keep a compact single column: week/month overview, day/time pagination, tentative review and receipt are progressive views. Preserve the visible state-driven AgentSignal; do not fabricate measured audio amplitude. Calendar dots represent returned openings only; use shared provider date bounds. Keep You / AI receptionist labels and icons in addition to color. Check 390×844 and 1440×900, with natural scrolling for smaller screens, enlarged text, expanded details and errors. Move keyboard focus after deliberate local drill-down, never from unsolicited voice updates.

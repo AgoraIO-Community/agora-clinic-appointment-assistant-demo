@@ -18,7 +18,8 @@ try {
   docker(['build', '--build-arg', 'NEXT_PUBLIC_AGORA_APP_ID=' + appId, '-t', image, '.'], { stdio: 'inherit' });
   docker(['run', '-d', '--name', name, '-p', '127.0.0.1::3000',
     '-e', 'NEXT_PUBLIC_AGORA_APP_ID=' + appId,
-    '-e', 'NEXT_AGORA_APP_CERTIFICATE=' + certificate, image]);
+    '-e', 'NEXT_AGORA_APP_CERTIFICATE=' + certificate,
+    '-e', 'CAL_API_KEY=cal_test_offline_fixture', '-e', 'CAL_EVENT_TYPE_ID=123', image]);
   started = true;
   const port = docker(['port', name, '3000/tcp']).split(':').at(-1);
   const origin = 'http://127.0.0.1:' + port;
@@ -40,6 +41,9 @@ try {
   const body = await response.text();
   assert.equal(response.status, check.status, body);
   assert.ok(JSON.parse(body), 'Expected a JSON token response.');
+  const configuration = await fetch(origin + '/api/clinic/config', { signal: AbortSignal.timeout(10000) });
+  assert.equal(configuration.status, 200);
+  assert.equal((await configuration.json()).provider, 'cal');
   console.log('Docker image, HTTP startup and token route passed: agora-clinic-appointment-assistant-demo. No live Agora call was made.');
 } catch (error) {
   if (started) console.error(docker(['logs', name]));

@@ -1,7 +1,7 @@
 // Public reference only. Keep private records, live inventory and business actions out of this module.
 export const SCENARIO_KNOWLEDGE = {
   "clinic": "Agora Family Clinic",
-  "hours": "Monday-Friday 9:00 AM-5:00 PM, U.S. Eastern Time",
+  "hours": "Monday through Friday, 9 AM to 5 PM, U.S. Eastern Time",
   "timezone": "America/New_York",
   "address": "120 Maple Street, Boston, MA 02110, United States",
   "parking": "Free parking behind the clinic. Step-free access is available at the main entrance.",
@@ -37,5 +37,5 @@ export const SCENARIO_KNOWLEDGE = {
     "Insurance or payment questions to check with the clinic; no coverage or price can be confirmed here"
   ],
   "emergencyGuidance": "For a possible immediate threat to life or safety, advise calling 911 or the local emergency number now. This assistant cannot place a call or dispatch help.",
-  "hoursBoundary": "Monday-Friday office hours are not a doctor's availability. The assistant does not have a live clock or schedule for confirming that an individual appointment is possible now."
+  "hoursBoundary": "Monday through Friday office hours are general reception hours, not a doctor's availability. Only the returned Cal.com openings establish bookable appointment start times."
 } as const;

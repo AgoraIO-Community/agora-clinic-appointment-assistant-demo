@@ -15,7 +15,7 @@ const questions = [
   },
   {
     "question": "How do I start a conversation?",
-    "answer": "Choose Talk to clinic reception and allow microphone access when your browser asks. Speak in English and describe what you need. You can mute the microphone or end the conversation with the voice controls."
+    "answer": "Enter a sample patient name and an email you can access. Choose Talk to clinic reception and allow microphone access when your browser asks. Speak in English and describe what you need. You can mute the microphone or end the conversation with the voice controls."
   },
   {
     "question": "What should I say?",
@@ -23,7 +23,11 @@ const questions = [
   },
   {
     "question": "Are the clinic and appointment times real?",
-    "answer": "Agora Family Clinic and its schedule are fictional. You can book or reschedule a sample appointment and review its card in the conversation. To look up a visit in a later call, give the sample patient name and original date and time. Use the booking reference and sample last name if needed. The front desk handles cancellations."
+    "answer": "The clinic is fictional and provides no medical care. Confirmed bookings use Cal.com to create real demo calendar events and may send email. The appointment card shows the server result. You can ask to check, reschedule or cancel your appointment."
+  },
+  {
+    "question": "How do I find an appointment without a booking reference?",
+    "answer": "Use the email from your booking and verify it with a short code during the call. Enter the code in the on-screen form; do not say it aloud. Once verified, ask the receptionist to find your appointments. A name or email alone does not grant access to someone else's appointment."
   },
   {
     "question": "Can I get medical advice or emergency help here?",
