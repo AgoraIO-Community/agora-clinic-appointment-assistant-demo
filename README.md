@@ -12,7 +12,7 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 [![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)
 [![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-[Features](#features) · [Tech stack](#tech-stack) · [Run locally](#run-locally) · [Deploy to Vercel](#deploy-to-vercel) · [How it works](#how-it-works) · [Customize](#customize) · [FAQ](#faq) · [More](#more)
+[Features](#features) · [Tech stack](#tech-stack) · [Run locally](#run-locally) · [Deploy](#deployment) · [How it works](#how-it-works) · [Customize](#customize) · [FAQ](#faq) · [More](#more)
 
 <!-- Recipes URL: add the published Agora Recipes page URL here. -->
 <!-- Video placement: add a linked cover image here once the actual demo video is ready. Show a caller asking about clinic services, expressing a routine visit preference, and receiving a preparation recap. Use a descriptive alt and public video URL. Verify playback or fallback links on GitHub and Recipes. -->
@@ -121,13 +121,56 @@ Enter a sample name and an email you control before starting. Cal.com mode creat
 
 <a id="deployment"></a>
 
+<a id="deploy-single-instance"></a>
+
+### Deploy one server without Redis
+
+For this demo, host the app as **one long-lived Node process or one Docker container**. Leave `REDIS_URL` and `DEMO_STATEFUL_API_ORIGIN` empty. The same in-memory store works locally and on that deployed server; Cal.com remains the source of real appointments. No Redis account is needed.
+
+Use Node.js 24 and pnpm 9.15.9. Fill `.env.local` from `env.local.example` without overwriting existing credentials. Set `CLINIC_TOOL_BASE_URL` to the server's public HTTPS origin (no `/api/clinic` suffix); configure the Cal.com and RTM credentials above if using those features. Build and run:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+cp -R public .next/standalone/
+cp -R .next/static .next/standalone/.next/
+NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 \
+  node --env-file=.env.local .next/standalone/server.js
+```
+
+Or use the existing Dockerfile, which starts one `node server.js` process. Supply only the public App ID at build time; `.env.local` is excluded from the image and supplies runtime variables:
+
+```bash
+export NEXT_PUBLIC_AGORA_APP_ID=your_public_app_id
+docker build --build-arg NEXT_PUBLIC_AGORA_APP_ID -t clinic-demo .
+docker run --name clinic-demo --env-file .env.local \
+  -p 127.0.0.1:3000:3000 clinic-demo
+```
+
+Put an HTTPS reverse proxy on the same host in front of port 3000, or use your container host's HTTPS ingress to that container port. Keep **one replica and one Node worker**: no PM2 cluster, autoscaling, or overlapping old/new replicas during deployment. A process manager may restart this single worker, with the state-loss behavior below. All browser API requests and Agora tool callbacks must reach this same process; sticky browser sessions alone are insufficient. Check the host's process/replica settings rather than assuming a service URL means one process.
+
+After startup, check the page and the non-secret configuration response:
+
+```bash
+curl --fail http://127.0.0.1:3000/ --output /dev/null
+curl --fail http://127.0.0.1:3000/api/clinic/config
+```
+
+With the callback origin configured, `bookingEnabled` should be `true`. These checks confirm HTTP/config readiness, not public callback reachability, actual voice or provider operations; verify those separately over HTTPS. There is no dedicated health endpoint.
+
+**Restart behavior:** memory clears on restart/redeploy, including active calls, verification grants/attempts/used-code markers, retry records and stub bookings. Real Cal.com appointments remain. End active calls before a planned restart, start a fresh call and verify email again to retrieve existing appointments. If a booking/change was interrupted, check its provider outcome before retrying; replay protection and duplicate-write recovery do not survive a lost process.
+
+**Optional separate frontend:** keep this one backend and set `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` at build time on a separately hosted Next.js frontend, including Vercel. Its rewrites proxy token/start/stop plus `/api/clinic`, `/api/clinic/config` and `/api/clinic/identity` to the backend. Set `CLINIC_TOOL_BASE_URL` on the backend to that same backend origin. Keep provider secrets there and use the same public Agora App ID for both builds. This uses a Next.js frontend, not a static export. Leave the rewrite variable empty on the backend. Only the frontend may scale without shared state; every stateful request must reach the one backend.
+
 ### Deploy to Vercel
+
+If the clinic API itself runs on Vercel, configure `REDIS_URL` for shared state; a single deployment does not guarantee one persistent API process. Alternatively, host only the frontend here and use the single-instance backend above.
 
 [![Import into Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAgoraIO-Community%2Fagora-clinic-appointment-assistant-demo&env=NEXT_PUBLIC_AGORA_APP_ID%2CNEXT_AGORA_APP_CERTIFICATE&envDescription=Agora%20App%20ID%20and%20App%20Certificate%20from%20Agora%20Console.%20Enable%20Conversational%20AI%20for%20the%20project.&envLink=https%3A%2F%2Fdocs.agora.io%2Fen%2Fintroduction%2Fconsole-setup&project-name=agora-clinic-appointment-assistant-demo&repository-name=agora-clinic-appointment-assistant-demo)
 
 1. Click the button to clone this repository into your Git account and import it into Vercel.
 2. Select **Next.js** and Node.js 24.
-3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**, then deploy.
+3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**. For clinic tools hosted here, also set `REDIS_URL` and `CLINIC_TOOL_BASE_URL`, plus the optional Cal.com/RTM credentials described above, then deploy.
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
 
@@ -156,7 +199,7 @@ flowchart TB
   Browser -->|Authenticated snapshot| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API executes the simulated schedule or the optional Cal.com provider. Server-side REDIS_URL shares call state and verification limits across hosted instances. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API executes the simulated schedule or the optional Cal.com provider. A single deployed Node process uses memory; optional server-side REDIS_URL shares call state and verification limits when using multiple API processes or Vercel. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 

@@ -52,7 +52,7 @@ export async function withClinicState<T>(session: string, action: (state: Clinic
   const callKey = namespace + ':call:' + session;
   const calendarKey = namespace + ':appointments';
   const url = process.env.REDIS_URL;
-  if (!url && process.env.VERCEL_ENV) throw new Error('REDIS_URL is required for hosted clinic booking.');
+  if (!url && process.env.VERCEL_ENV) throw new Error('REDIS_URL is required when the clinic API runs on Vercel.');
   if (url && !runtime.clinicRedis) {
     const { default: RedisClient } = await import('ioredis');
     runtime.clinicRedis ??= new RedisClient(url, { maxRetriesPerRequest: 1, connectTimeout: 4000 });

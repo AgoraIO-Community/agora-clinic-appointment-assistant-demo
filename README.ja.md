@@ -14,7 +14,7 @@ Agora と Next.js で構築したクリニック受付の音声 AI デモです�
 [![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)
 [![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-[機能](#features) · [技術構成](#tech-stack) · [ローカル実行](#run-locally) · [Vercel へのデプロイ](#deploy-to-vercel) · [使い方](#how-it-works) · [カスタマイズ](#customize) · [よくある質問](#faq) · [関連リンク](#more)
+[機能](#features) · [技術構成](#tech-stack) · [ローカル実行](#run-locally) · [デプロイ](#deployment) · [使い方](#how-it-works) · [カスタマイズ](#customize) · [よくある質問](#faq) · [関連リンク](#more)
 
 <a id="what-you-can-do"></a>
 
@@ -127,15 +127,58 @@ Agora から公開 HTTPS の `/api/clinic` に到達できる必要がありま�
 
 <a id="deployment"></a>
 
+<a id="deploy-single-instance"></a>
+
+### Redis なしで1台のサーバーにデプロイ
+
+このデモは **常駐する Node プロセス1つ、または Docker コンテナー1つ** でホストできます。`REDIS_URL` と `DEMO_STATEFUL_API_ORIGIN` は空にします。ローカルと同じメモリ内ストアを使用し、実際の予約は Cal.com が保持するため、Redis アカウントは不要です。
+
+Node.js 24 と pnpm 9.15.9 を使います。既存の認証情報を上書きせず、`env.local.example` を参考に `.env.local` を設定してください。`CLINIC_TOOL_BASE_URL` はサーバーの公開 HTTPS オリジン（`/api/clinic` なし）にし、必要に応じて上記の Cal.com/RTM 認証情報も設定します。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+cp -R public .next/standalone/
+cp -R .next/static .next/standalone/.next/
+NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 \
+  node --env-file=.env.local .next/standalone/server.js
+```
+
+既存の Dockerfile は `node server.js` を1プロセスだけ起動します。ビルド時は公開 App ID だけを渡します。`.env.local` はイメージから除外され、実行時に読み込まれます。
+
+```bash
+export NEXT_PUBLIC_AGORA_APP_ID=your_public_app_id
+docker build --build-arg NEXT_PUBLIC_AGORA_APP_ID -t clinic-demo .
+docker run --name clinic-demo --env-file .env.local \
+  -p 127.0.0.1:3000:3000 clinic-demo
+```
+
+同じホストの HTTPS リバースプロキシからポート3000へ転送するか、コンテナーホストの HTTPS ingress を使用します。**レプリカ1つ・Node ワーカー1つ** に固定し、PM2 cluster、自動スケール、更新時の新旧レプリカの同時稼働は使いません。単一ワーカーの自動再起動は可能ですが、下記の状態消失が発生します。ブラウザー API と Agora コールバックを同じプロセスに送ってください。ブラウザーの sticky session だけでは不十分です。URL が1つでもプロセスが1つとは限らないため、ホストの設定を確認します。
+
+起動後はページと秘密情報を含まない設定応答を確認します。
+
+```bash
+curl --fail http://127.0.0.1:3000/ --output /dev/null
+curl --fail http://127.0.0.1:3000/api/clinic/config
+```
+
+コールバックを設定すると `bookingEnabled` は `true` になります。これは HTTP/設定の準備確認であり、公開コールバック到達性・音声・サービス操作は HTTPS で別途検証します。専用のヘルスチェックエンドポイントはありません。
+
+**再起動時：** 通話状態、確認権限・試行回数・使用済みコード、再試行記録、模擬予約は消えます。Cal.com の実予約は残ります。計画的な再起動前に通話を終了し、新しい通話でメールを再確認して既存予約を取得してください。操作中に停止した場合は、サービス側の結果を確認してから再試行します。プロセス消失後も重複操作防止やコード再利用防止が続くとは限りません。
+
+**フロントエンドを分離する場合：** Vercel などの Next.js フロントエンドで、ビルド時に `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` を設定します。token/start/stop と `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` をこの単一バックエンドへ転送します。バックエンドの `CLINIC_TOOL_BASE_URL` は同じバックエンドオリジンにし、秘密情報はそこだけに置き、両方のビルドで同じ公開 App ID を使います。静的エクスポートではなく Next.js の転送機能です。バックエンド側の `DEMO_STATEFUL_API_ORIGIN` は空にします。フロントエンドだけは拡張できますが、状態を扱うリクエストはすべて単一バックエンドへ送ります。
+
 <a id="deploy-to-vercel"></a>
 
 ### Vercel へのデプロイ
+
+診療所 API 自体を Vercel で実行する場合は、状態共有のため `REDIS_URL` が必要です。デプロイが1つでも永続プロセスが1つとは限りません。フロントエンドのみを Vercel に置き、上記の単一バックエンドへ転送する方法もあります。
 
 [![Vercel にデプロイ](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAgoraIO-Community%2Fagora-clinic-appointment-assistant-demo&env=NEXT_PUBLIC_AGORA_APP_ID%2CNEXT_AGORA_APP_CERTIFICATE&envDescription=Agora%20App%20ID%20and%20App%20Certificate%20from%20Agora%20Console.%20Enable%20Conversational%20AI%20for%20the%20project.&envLink=https%3A%2F%2Fdocs.agora.io%2Fen%2Fintroduction%2Fconsole-setup&project-name=agora-clinic-appointment-assistant-demo&repository-name=agora-clinic-appointment-assistant-demo)
 
 1. ボタンからリポジトリを自分の Git アカウントにクローンし、Vercel に取り込みます。
 2. **Next.js** と Node.js 24 を選びます。
-3. **Environment Variables** で `NEXT_PUBLIC_AGORA_APP_ID` と `NEXT_AGORA_APP_CERTIFICATE` を設定してデプロイします。
+3. **Environment Variables** に `NEXT_PUBLIC_AGORA_APP_ID` と `NEXT_AGORA_APP_CERTIFICATE` を設定します。API もここで実行する場合は `REDIS_URL` と `CLINIC_TOOL_BASE_URL`、必要な Cal.com/RTM 認証情報も追加してデプロイします。
 
 Community の公式デモは、GitHub Actions で検証に成功した後に本番へデプロイします。README やドキュメントのみの変更ではデプロイせず、`main` のアプリ、静的アセット、依存関係、ビルド設定の変更で実行します。認証情報、パスフィルター、手動デプロイは[メンテナー向けデプロイ設定（英語）](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)を参照してください。本番デプロイの workflow は Community リポジトリでのみ実行します。
 
@@ -166,7 +209,7 @@ flowchart TB
   Browser -->|認証済みスナップショット| Server
 ```
 
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。予約 API は模擬スケジュールまたは任意の Cal.com サービスを実行します。Vercel ではサーバー側の REDIS_URL でセッション、模擬予約、検証制限を共有します。ツール結果をモデルに返し、RTM 通知でブラウザーが認証済みスナップショットを取得します。音声予約を有効にするには、CLINIC_TOOL_BASE_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。予約 API は模擬スケジュールまたは任意の Cal.com サービスを実行します。単一 Node プロセスではメモリを使い、複数 API プロセスや Vercel では REDIS_URL でセッション、模擬予約、検証制限を共有します。ツール結果をモデルに返し、RTM 通知でブラウザーが認証済みスナップショットを取得します。音声予約を有効にするには、CLINIC_TOOL_BASE_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
 <a id="faq-and-limitations"></a>
 

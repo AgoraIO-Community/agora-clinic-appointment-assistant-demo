@@ -4,7 +4,14 @@ import path from 'node:path';
 
 import nextConfig from '../next.config.mjs';
 
-const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/clinic"];
+const statefulRoutes = [
+  '/api/generate-agora-token',
+  '/api/invite-agent',
+  '/api/stop-conversation',
+  '/api/clinic',
+  '/api/clinic/config',
+  '/api/clinic/identity',
+];
 delete process.env.DEMO_STATEFUL_API_ORIGIN;
 assert.deepEqual((await nextConfig.rewrites()).beforeFiles, []);
 process.env.DEMO_STATEFUL_API_ORIGIN = 'https://stateful-demo.example.test/';

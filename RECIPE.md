@@ -18,7 +18,7 @@ The agent can collect a brief optional reason for the visit and read it back bef
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes the configured clinic booking provider. Set REDIS_URL on Vercel for shared sessions, stub bookings, operation state and verification limits. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes the configured clinic booking provider. The default deployed recipe uses one long-lived Node process with in-memory sessions, stub bookings, operation state and verification limits. Redis is optional for this topology; set REDIS_URL before adding API instances or running the API on Vercel. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.
 
 Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
 
@@ -57,7 +57,9 @@ Update the role and instructions in `lib/agent-config.ts`, the stub in `lib/clin
 
 ## 8. Deployment & Validation
 
-Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
+Use the [single-instance deployment](README.md#deploy-single-instance) with REDIS_URL empty: one Node worker/container, one replica, and the same backend for browser APIs and Agora callbacks. No new storage service is needed. Restarts erase calls, verification/replay controls, safe-retry records and stub bookings; Cal.com appointments remain. End calls before redeploying, then start a new call, verify email and retrieve existing appointments. Never assume an interrupted provider write failed or blindly repeat it after restart.
+
+A separate Next.js frontend may use DEMO_STATEFUL_API_ORIGIN to proxy every clinic route to that backend. Native Vercel APIs or multiple workers need Redis. Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
 
 Test book → retrieve in a new verified call → reschedule → cancel → released availability. Include another email, expired/wrong/reused code, concurrent changes, duplicate requests, provider timeouts and missed RTM messages. Mocked startup and build checks do not establish real speech quality or hosted connectivity. Verify actual two-way speech, transcript, interruptions, error handling and clean stop with real project credentials.
 
