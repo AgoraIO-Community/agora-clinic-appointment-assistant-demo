@@ -112,18 +112,23 @@ pnpm run dev
 CLINIC_BOOKING_PROVIDER=cal
 CAL_API_KEY=your_private_cal_api_key
 CAL_EVENT_TYPE_ID=your_event_type_id
-CLINIC_TOOL_BASE_URL=https://your-public-demo-origin.example
+AGENT_TOOL_SERVER_URL=https://your-public-demo-origin.example
 ```
 
 Agora から公開 HTTPS の `/api/clinic` に到達できる必要があります。ブラウザーで localhost を開けても、ツールのコールバックが到達できるとは限りません。複数インスタンスのホスティングでは、セッションと検証制限を共有する `REDIS_URL` も必要です。秘密情報を `NEXT_PUBLIC_*` 変数に入れないでください。
 
-ローカルテストでは `pnpm run dev` でポート3000のアプリを起動し、認証済み ngrok を別のターミナルで `ngrok http 3000` として実行します。ngrok が表示する HTTPS オリジン（例：`https://your-demo.ngrok-free.app`）を `.env.local` の `CLINIC_TOOL_BASE_URL` に設定してください。`/api/clinic` はツール側で付加するため不要です。変更後はアプリを再起動し、新しい通話を開始します。既存の Agent は開始時のコールバックを保持します。通話中は ngrok を起動したままにしてください。コールバックは通話ごとの署名付き Bearer トークンで認証します。URL に認証情報を含めないでください。HTTPS の検証だけでは外部からの到達性は確認できません。
+ローカルテストでは `pnpm run dev` でポート3000のアプリを起動し、認証済み ngrok を別のターミナルで `ngrok http 3000` として実行します。ngrok が表示する HTTPS オリジン（例：`https://your-demo.ngrok-free.app`）を `.env.local` の `AGENT_TOOL_SERVER_URL` に設定してください。`/api/clinic` はツール側で付加するため不要です。変更後はアプリを再起動し、新しい通話を開始します。既存の Agent は開始時のコールバックを保持します。通話中は ngrok を起動したままにしてください。コールバックは通話ごとの署名付き Bearer トークンで認証します。URL に認証情報を含めないでください。HTTPS の検証だけでは外部からの到達性は確認できません。
 
 ツールは `lib/agent-tools.ts` で定義し、`enable_tools` とともに Agent の開始設定で Agora に渡します。Agora がこのアプリの HTTP ハンドラーを実行します。現在の LLM は設定済みの OpenAI プロバイダーであり、このレシピは独自の LLM プロキシや `/chat/completions` のツール実行ループをホストしません。
 
 サーバーから UI に通知する場合は、`AGORA_CUSTOMER_ID` と `AGORA_CUSTOMER_SECRET` も設定します。これらは App Certificate とは別の Agora REST 認証情報です。未設定の場合、画面は **Refresh appointment** による手動更新を明示します。RTM 設定時はツールの処理後に通知し、ブラウザーが認証済みスナップショットを取得します。再接続と更新で通知漏れを回復し、定期ポーリングは行いません。
 
 開始前にサンプルの氏名と自分で確認できるメールアドレスを入力します。Cal.com モードは実際のデモ予定を作成し、予約メールを送る場合があります。再度の通話では Cal.com のメールコードをリクエストし、画面のフォームに入力してから照会・日時変更・キャンセルを依頼します。コードはモデルに渡しません。再照会の対象は今後の予約と確認待ちの予約で、過去やキャンセル済みの完全な履歴ではありません。対象は確認済みメールアドレスと設定した予約タイプに限定され、氏名・アドレス・予約番号だけでは他人の予約にアクセスできません。Cal.com の15分の期間内では同じコードが再送される場合があります。他の通話で使用済みなら元の通話を続けるか、15分待ってから再試行します。メール確認は連絡先へのアクセス確認であり、患者本人の身元証明ではありません。メールを使えない場合は受付に連絡し、確認を迂回しないでください。
+
+`AGENT_TOOL_SERVER_URL` は **Agora → ツールサーバー** の呼び出し先を指定するサーバー実行時設定です。従来の `CLINIC_TOOL_BASE_URL` は、新しい値が空または未設定の場合のみ利用します。新しい値があれば優先し、不正な値でも旧設定に戻さず設定エラーにします。この診療所では `SCENARIO_TOOL_BASE_URL` は使用しません。
+
+標準構成では、同じ Next.js バックエンドが `/api/generate-agora-token`、`/api/invite-agent`、`/api/stop-conversation` と診療所ツールを提供します。ブラウザーは Next.js 経由で Agent を開始・終了し、Agora は設定先の `/api/clinic` を呼んで構造化結果を受け取ります。`DEMO_STATEFUL_API_ORIGIN` は別の設定で、フロントエンドのビルド時に **フロントエンド → アプリ全体のバックエンド** の転送先を決めます。標準構成では空にしてください。フロントエンドを分離しても開始・終了とツールは同じバックエンドに送ります。開始処理が連絡先・チャネル・セッション状態を初期化するため、ツール URL の変更だけでは独立したツールサービスになりません。将来分離するには、明示的なセッション初期化・状態共有の契約が必要です。
+
 
 <a id="deployment"></a>
 
@@ -133,7 +138,7 @@ Agora から公開 HTTPS の `/api/clinic` に到達できる必要がありま�
 
 このデモは **常駐する Node プロセス1つ、または Docker コンテナー1つ** でホストできます。`REDIS_URL` と `DEMO_STATEFUL_API_ORIGIN` は空にします。ローカルと同じメモリ内ストアを使用し、実際の予約は Cal.com が保持するため、Redis アカウントは不要です。
 
-Node.js 24 と pnpm 9.15.9 を使います。既存の認証情報を上書きせず、`env.local.example` を参考に `.env.local` を設定してください。`CLINIC_TOOL_BASE_URL` はサーバーの公開 HTTPS オリジン（`/api/clinic` なし）にし、必要に応じて上記の Cal.com/RTM 認証情報も設定します。
+Node.js 24 と pnpm 9.15.9 を使います。既存の認証情報を上書きせず、`env.local.example` を参考に `.env.local` を設定してください。`AGENT_TOOL_SERVER_URL` はサーバーの公開 HTTPS オリジン（`/api/clinic` なし）にし、必要に応じて上記の Cal.com/RTM 認証情報も設定します。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -166,7 +171,7 @@ curl --fail http://127.0.0.1:3000/api/clinic/config
 
 **再起動時：** 通話状態、確認権限・試行回数・使用済みコード、再試行記録、模擬予約は消えます。Cal.com の実予約は残ります。計画的な再起動前に通話を終了し、新しい通話でメールを再確認して既存予約を取得してください。操作中に停止した場合は、サービス側の結果を確認してから再試行します。プロセス消失後も重複操作防止やコード再利用防止が続くとは限りません。
 
-**フロントエンドを分離する場合：** Vercel などの Next.js フロントエンドで、ビルド時に `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` を設定します。token/start/stop と `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` をこの単一バックエンドへ転送します。バックエンドの `CLINIC_TOOL_BASE_URL` は同じバックエンドオリジンにし、秘密情報はそこだけに置き、両方のビルドで同じ公開 App ID を使います。静的エクスポートではなく Next.js の転送機能です。バックエンド側の `DEMO_STATEFUL_API_ORIGIN` は空にします。フロントエンドだけは拡張できますが、状態を扱うリクエストはすべて単一バックエンドへ送ります。
+**フロントエンドを分離する場合：** Vercel などの Next.js フロントエンドで、ビルド時に `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` を設定します。token/start/stop と `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` をこの単一バックエンドへ転送します。バックエンドの `AGENT_TOOL_SERVER_URL` は同じバックエンドオリジンにし、秘密情報はそこだけに置き、両方のビルドで同じ公開 App ID を使います。静的エクスポートではなく Next.js の転送機能です。バックエンド側の `DEMO_STATEFUL_API_ORIGIN` は空にします。フロントエンドだけは拡張できますが、状態を扱うリクエストはすべて単一バックエンドへ送ります。
 
 <a id="deploy-to-vercel"></a>
 
@@ -178,7 +183,7 @@ curl --fail http://127.0.0.1:3000/api/clinic/config
 
 1. ボタンからリポジトリを自分の Git アカウントにクローンし、Vercel に取り込みます。
 2. **Next.js** と Node.js 24 を選びます。
-3. **Environment Variables** に `NEXT_PUBLIC_AGORA_APP_ID` と `NEXT_AGORA_APP_CERTIFICATE` を設定します。API もここで実行する場合は `REDIS_URL` と `CLINIC_TOOL_BASE_URL`、必要な Cal.com/RTM 認証情報も追加してデプロイします。
+3. **Environment Variables** に `NEXT_PUBLIC_AGORA_APP_ID` と `NEXT_AGORA_APP_CERTIFICATE` を設定します。API もここで実行する場合は `REDIS_URL` と `AGENT_TOOL_SERVER_URL`、必要な Cal.com/RTM 認証情報も追加してデプロイします。
 
 Community の公式デモは、GitHub Actions で検証に成功した後に本番へデプロイします。README やドキュメントのみの変更ではデプロイせず、`main` のアプリ、静的アセット、依存関係、ビルド設定の変更で実行します。認証情報、パスフィルター、手動デプロイは[メンテナー向けデプロイ設定（英語）](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)を参照してください。本番デプロイの workflow は Community リポジトリでのみ実行します。
 
@@ -209,7 +214,7 @@ flowchart TB
   Browser -->|認証済みスナップショット| Server
 ```
 
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。予約 API は模擬スケジュールまたは任意の Cal.com サービスを実行します。単一 Node プロセスではメモリを使い、複数 API プロセスや Vercel では REDIS_URL でセッション、模擬予約、検証制限を共有します。ツール結果をモデルに返し、RTM 通知でブラウザーが認証済みスナップショットを取得します。音声予約を有効にするには、CLINIC_TOOL_BASE_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。予約 API は模擬スケジュールまたは任意の Cal.com サービスを実行します。単一 Node プロセスではメモリを使い、複数 API プロセスや Vercel では REDIS_URL でセッション、模擬予約、検証制限を共有します。ツール結果をモデルに返し、RTM 通知でブラウザーが認証済みスナップショットを取得します。音声予約を有効にするには、AGENT_TOOL_SERVER_URL に公開 HTTPS のオリジンを設定します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
 <a id="faq-and-limitations"></a>
 

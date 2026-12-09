@@ -22,7 +22,15 @@ Earliest-opening and dated searches bind their required top-level arguments to t
 
 ## Ownership and invariants
 
-LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. The invite route attaches clinic REST tools when CLINIC_TOOL_BASE_URL is configured.
+LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. The invite route attaches clinic REST tools when AGENT_TOOL_SERVER_URL is configured.
+
+## Tool server and app API addresses
+
+`AGENT_TOOL_SERVER_URL` is the public HTTPS origin that Agora calls for tools; the application appends `/api/clinic`. It is read at server runtime and is not a model-provider URL. `CLINIC_TOOL_BASE_URL` remains a legacy fallback only when the canonical value is blank/unset. A nonblank canonical value wins, including configuration errors; paths, queries, credentials and non-HTTPS URLs are rejected. This clinic does not consume `SCENARIO_TOOL_BASE_URL`.
+
+The default is one Next.js backend: the browser calls its token/start/stop endpoints, and Agora calls its signed clinic tool endpoint. Startup binds the contact and RTM channel to the same clinic state store used by tools. `DEMO_STATEFUL_API_ORIGIN` changes where a separately deployed Next.js frontend proxies **all** app API routes at build time; it does not move only tools. Keep it empty on the backend and in the default combined deployment.
+
+These are distinct request flows, not independently deployable state owners today. Pointing `AGENT_TOOL_SERVER_URL` at an unrelated process loses the startup-initialized contact/channel/operation state unless that service implements the same session and shared-state contract. A future tool-only service should expose an explicit session-bootstrap interface and own or share the required state; changing the URL is not that implementation.
 
 ## Deployment
 
@@ -30,7 +38,7 @@ The browser uses Agora RTC for audio and RTM for transcript and Agent events. Ne
 
 Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. For the lightweight deployed demo, run exactly one long-lived Node worker or Docker container with REDIS_URL empty. The existing Docker command is `node server.js`; use one replica, no cluster workers or autoscaling, and route browser APIs and Agora callbacks to that same process. The synchronous in-memory read/mutate/write section shares state across requests in that process. Use REDIS_URL before adding API processes or running the API on Vercel; sticky browser sessions alone do not pin separate Agora callbacks. See the [single-instance commands](README.md#deploy-single-instance).
 
-Memory is temporary: a restart or redeploy clears active call state, verification grants/attempts/consumed-code markers, operation retry records and fictional bookings. It does not cancel or delete Cal.com appointments. End active calls before planned restarts. Start a fresh call and verify email again to retrieve an existing Cal.com booking; if a write was interrupted, check its actual provider outcome before trying again. Retry protection and verification limits do not survive process loss. Existing signed tokens do not restore erased contact/authorization state; do not resume old calls as if their operation records survived. Set CLINIC_TOOL_BASE_URL to its public HTTPS origin to enable booking via Agora voice tools. For Cal.com, set `CLINIC_BOOKING_PROVIDER=cal`, `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`; see the README setup. Server RTM publishing additionally requires `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET`. These are REST credentials, not the App Certificate. Verify actual speech and hosted access separately.
+Memory is temporary: a restart or redeploy clears active call state, verification grants/attempts/consumed-code markers, operation retry records and fictional bookings. It does not cancel or delete Cal.com appointments. End active calls before planned restarts. Start a fresh call and verify email again to retrieve an existing Cal.com booking; if a write was interrupted, check its actual provider outcome before trying again. Retry protection and verification limits do not survive process loss. Existing signed tokens do not restore erased contact/authorization state; do not resume old calls as if their operation records survived. Set AGENT_TOOL_SERVER_URL to its public HTTPS origin to enable booking via Agora voice tools. For Cal.com, set `CLINIC_BOOKING_PROVIDER=cal`, `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`; see the README setup. Server RTM publishing additionally requires `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET`. These are REST credentials, not the App Certificate. Verify actual speech and hosted access separately.
 
 ## Usage FAQ ownership
 
@@ -64,7 +72,7 @@ The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including th
 
 ## Optional separate API origin
 
-A separately hosted Next.js frontend can proxy token, start, stop and all current clinic API paths (`/api/clinic`, `/api/clinic/config`, `/api/clinic/identity`) to the one backend by setting DEMO_STATEFUL_API_ORIGIN at build time. These beforeFiles rewrites take precedence over its local API handlers; this is a Next.js deployment, not a static export. Configure CLINIC_TOOL_BASE_URL on the backend to its public HTTPS origin. Keep DEMO_STATEFUL_API_ORIGIN empty when the frontend and API share a deployment.
+A separately hosted Next.js frontend can proxy token, start, stop and all current clinic API paths (`/api/clinic`, `/api/clinic/config`, `/api/clinic/identity`) to the one backend by setting DEMO_STATEFUL_API_ORIGIN at build time. These beforeFiles rewrites take precedence over its local API handlers; this is a Next.js deployment, not a static export. Configure AGENT_TOOL_SERVER_URL on the backend to its public HTTPS origin. Keep DEMO_STATEFUL_API_ORIGIN empty when the frontend and API share a deployment.
 
 For a Vercel frontend with a separate backend, set DEMO_STATEFUL_API_ORIGIN on the frontend and rebuild. Keep provider credentials and state on the backend; the frontend still needs the same public Agora App ID at build time. The backend can omit Redis only while it is one Node process. Verify that config, verification, browser snapshots and Agora callbacks reach that same backend. Check the hosted flow by completing a business transaction and confirming the resulting receipt in the workspace.
 

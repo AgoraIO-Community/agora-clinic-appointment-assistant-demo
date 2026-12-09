@@ -31,7 +31,9 @@ Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Convers
 | `NEXT_PUBLIC_AGORA_APP_ID` | Yes | Public; build and runtime |
 | `NEXT_AGORA_APP_CERTIFICATE` | Yes | Server runtime only |
 
-Set `CLINIC_TOOL_BASE_URL` to the app's public HTTPS origin to enable voice booking. See [Cal.com setup](README.md#optional-calcom-calendar) for `CLINIC_BOOKING_PROVIDER=cal`, server-only `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`. One 30-minute event type represents one clinician; department labels do not create separate live calendars. `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` enable server RTM notifications; otherwise use the clearly labelled snapshot refresh fallback.
+Set `AGENT_TOOL_SERVER_URL` to the app's public HTTPS origin to enable voice booking. See [Cal.com setup](README.md#optional-calcom-calendar) for `CLINIC_BOOKING_PROVIDER=cal`, server-only `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`. One 30-minute event type represents one clinician; department labels do not create separate live calendars. `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` enable server RTM notifications; otherwise use the clearly labelled snapshot refresh fallback.
+
+`AGENT_TOOL_SERVER_URL` names the public tool-server origin for Agora callbacks; `/api/clinic` is appended. It replaces `CLINIC_TOOL_BASE_URL`, which is accepted only when the new setting is blank/unset. A nonblank invalid new value is an error. The default Next.js server handles both agent token/start/stop and tools. `DEMO_STATEFUL_API_ORIGIN` is an optional frontend build-time proxy for all app APIs; leave it empty unless using a separate frontend. This is not a tool-only service split: startup and tools still need the same initialized clinic session state.
 
 ## 5. Quick Start
 

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Agent } from 'agora-agents';
 import { NextRequest } from 'next/server';
-import { getScenarioTools } from '../lib/agent-tools';
+import { getAgentToolServerUrl, getScenarioTools } from '../lib/agent-tools';
+import { GET as getClinicConfig } from '../app/api/clinic/config/route';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
 import { getScenarioPresentation } from '../lib/presentation';
 
@@ -21,7 +22,9 @@ async function main() {
   const originalCreate = Agent.prototype.createSession;
   const originalOrigin = process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
   const originalClinicOrigin = process.env.CLINIC_TOOL_BASE_URL;
+  const originalToolServerUrl = process.env.AGENT_TOOL_SERVER_URL;
   delete process.env.CLINIC_TOOL_BASE_URL;
+  delete process.env.AGENT_TOOL_SERVER_URL;
   let captured: Agent | null = null;
   let sessionOptions: unknown;
   let starts = 0;
@@ -31,6 +34,22 @@ async function main() {
     return { start: async () => { starts += 1; return 'conversation-only-agent'; } };
   }) as unknown as typeof Agent.prototype.createSession;
   try {
+    assert.equal(getAgentToolServerUrl(), undefined);
+    assert.equal((await (await getClinicConfig()).json()).bookingEnabled, false);
+    process.env.CLINIC_TOOL_BASE_URL = 'https://legacy-clinic.example.test/';
+    assert.equal(getAgentToolServerUrl(), 'https://legacy-clinic.example.test');
+    process.env.AGENT_TOOL_SERVER_URL = '  ';
+    assert.equal(getAgentToolServerUrl(), 'https://legacy-clinic.example.test');
+    assert.equal((await (await getClinicConfig()).json()).bookingEnabled, true);
+    for (const invalid of ['not-a-url', 'http://tools.example.test', 'https://tools.example.test/api/clinic',
+      'https://tools.example.test?key=value', 'https://tools.example.test/#fragment', 'https://user:password@tools.example.test']) {
+      process.env.AGENT_TOOL_SERVER_URL = invalid;
+      assert.throws(() => getAgentToolServerUrl(), /AGENT_TOOL_SERVER_URL.*HTTPS origin/);
+      assert.throws(() => getScenarioTools(invalid, 'synthetic-session'), /AGENT_TOOL_SERVER_URL.*HTTPS origin/);
+      assert.equal((await getClinicConfig()).status, 503, 'Invalid canonical URL must not silently use the valid legacy alias.');
+    }
+    delete process.env.CLINIC_TOOL_BASE_URL;
+    delete process.env.AGENT_TOOL_SERVER_URL;
     for (const origin of [undefined, 'https://legacy-tools.example.test']) {
       if (origin) process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = origin;
       else delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
@@ -71,13 +90,26 @@ async function main() {
       assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');
       assert.equal(tool.server.headers?.Authorization, 'Bearer ' + result.clinicSession);
     }
-    assert.equal(starts, 3);
+    process.env.AGENT_TOOL_SERVER_URL = '  https://tools.example.test/  ';
+    assert.equal(getAgentToolServerUrl(), 'https://tools.example.test');
+    const canonicalResponse = await POST(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST', body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'canonical-tools-channel' }),
+    }));
+    assert.equal(canonicalResponse.status, 200);
+    assert.equal((await canonicalResponse.json()).bookingEnabled, true);
+    const canonicalAgent = captured as unknown as Agent;
+    assert.ok(canonicalAgent.llm?.tools?.length);
+    for (const tool of canonicalAgent.llm!.tools!) assert.equal(tool.server.url, 'https://tools.example.test/api/clinic');
+    assert.equal((await (await getClinicConfig()).json()).bookingEnabled, true);
+    assert.equal(starts, 4);
   } finally {
     Agent.prototype.createSession = originalCreate;
     if (originalOrigin === undefined) delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
     else process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = originalOrigin;
     if (originalClinicOrigin === undefined) delete process.env.CLINIC_TOOL_BASE_URL;
     else process.env.CLINIC_TOOL_BASE_URL = originalClinicOrigin;
+    if (originalToolServerUrl === undefined) delete process.env.AGENT_TOOL_SERVER_URL;
+    else process.env.AGENT_TOOL_SERVER_URL = originalToolServerUrl;
   }
   console.log('Voice startup with and without configured clinic tools passed: ' + config.id);
 }

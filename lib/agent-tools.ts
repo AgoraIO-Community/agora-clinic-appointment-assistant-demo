@@ -2,12 +2,26 @@ import type { LlmTool } from 'agora-agents';
 import { CLINIC_DEPARTMENTS, VISIT_TYPES } from './clinic-schedule';
 import { clinicProvider } from './cal-provider';
 
-export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] {
-  if (!baseUrl || !session) return [];
-  const url = new URL('/api/clinic', baseUrl);
-  if (url.protocol !== 'https:' || url.username || url.password) {
-    throw new Error('CLINIC_TOOL_BASE_URL must be a public HTTPS origin.');
+function toolServerOrigin(value?: string): string | undefined {
+  const configured = value?.trim();
+  if (!configured) return undefined;
+  const url = URL.parse(configured);
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') {
+    throw new Error('AGENT_TOOL_SERVER_URL (legacy CLINIC_TOOL_BASE_URL) must be a public HTTPS origin without a path, query or credentials.');
   }
+  return url.origin;
+}
+
+export function getAgentToolServerUrl(): string | undefined {
+  // A nonblank canonical value wins; an invalid value must not fall back silently.
+  return toolServerOrigin(process.env.AGENT_TOOL_SERVER_URL?.trim() || process.env.CLINIC_TOOL_BASE_URL);
+}
+
+export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] {
+  if (!session) return [];
+  const origin = toolServerOrigin(baseUrl);
+  if (!origin) return [];
+  const url = new URL('/api/clinic', origin);
 
   function tool(action: string, name: string, description: string, properties: Record<string, unknown>, required = Object.keys(properties)): LlmTool {
     return {

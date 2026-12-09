@@ -112,18 +112,23 @@ pnpm run dev
 CLINIC_BOOKING_PROVIDER=cal
 CAL_API_KEY=your_private_cal_api_key
 CAL_EVENT_TYPE_ID=your_event_type_id
-CLINIC_TOOL_BASE_URL=https://your-public-demo-origin.example
+AGENT_TOOL_SERVER_URL=https://your-public-demo-origin.example
 ```
 
 Agora 必须能通过该公开 HTTPS 地址访问 `/api/clinic`；浏览器能打开 localhost 不等于工具回调可达。托管多实例环境还需 `REDIS_URL` 共享会话与验证限制。不要将密钥放入 `NEXT_PUBLIC_*` 变量。
 
-本地测试时，用 `pnpm run dev` 在 3000 端口启动应用，并在另一个终端使用已登录的 ngrok 执行 `ngrok http 3000`。将 ngrok 显示的 HTTPS 源地址（例如 `https://your-demo.ngrok-free.app`）填入 `.env.local` 的 `CLINIC_TOOL_BASE_URL`；不要添加 `/api/clinic`，工具构建器会自动添加。修改后重启应用并开始新的通话，因为已有 Agent 会保留启动时注册的回调地址。通话期间保持 ngrok 运行。回调使用每次通话的签名 Bearer 令牌，不要在 URL 中放入凭据。通过 HTTPS 格式验证并不代表已验证公网可达性。
+本地测试时，用 `pnpm run dev` 在 3000 端口启动应用，并在另一个终端使用已登录的 ngrok 执行 `ngrok http 3000`。将 ngrok 显示的 HTTPS 源地址（例如 `https://your-demo.ngrok-free.app`）填入 `.env.local` 的 `AGENT_TOOL_SERVER_URL`；不要添加 `/api/clinic`，工具构建器会自动添加。修改后重启应用并开始新的通话，因为已有 Agent 会保留启动时注册的回调地址。通话期间保持 ngrok 运行。回调使用每次通话的签名 Bearer 令牌，不要在 URL 中放入凭据。通过 HTTPS 格式验证并不代表已验证公网可达性。
 
 工具定义在 `lib/agent-tools.ts`，并与 `enable_tools` 一起作为 Agent 启动配置传给 Agora。Agora 按 HTTP 绑定调用本应用的处理程序。当前 LLM 使用配置好的 OpenAI 提供商；本示例没有自行托管自定义 LLM 代理或 `/chat/completions` 工具执行循环。
 
 服务端推送 UI 更新还需 `AGORA_CUSTOMER_ID` 和 `AGORA_CUSTOMER_SECRET`，它们是 Agora REST 凭据，与 App Certificate 不同。未配置时，界面明确提供 **Refresh appointment** 手动刷新。配置 RTM 后，工具提交结果触发通知，浏览器读取已授权快照；重连和刷新可恢复遗漏的更新，不进行定时轮询。
 
 开始前输入示例姓名和自己能访问的邮箱。Cal.com 模式会创建真实演示日历事件，也可能发送预约邮件。再次来电时，请求 Cal.com 原生邮件验证码，在浏览器表单输入后，再让 Agent 查询、改期或取消。验证码不进入模型上下文；再次查询覆盖未来及待确认预约，不包含完整的历史或已取消记录；查询仅限已验证邮箱及所配置的预约类型。姓名、邮箱地址或预约编号本身不能授权访问他人预约。验证码可能在 Cal.com 的 15 分钟窗口内重复；若已在另一次通话使用，请回到原通话或等待 15 分钟后重试。邮箱验证仅证明能访问联系邮箱，并非患者身份核验；无法访问邮箱时请联系前台，不要绕过验证。
+
+`AGENT_TOOL_SERVER_URL` 是服务端运行时配置，指定 **Agora → 工具服务器** 的请求地址，替代旧名 `CLINIC_TOOL_BASE_URL`。新值为空或未设置时才使用旧值；非空新值优先，格式无效时直接报配置错误，不回退。这个诊所示例不使用 `SCENARIO_TOOL_BASE_URL`。
+
+默认由同一个 Next.js 后端提供 `/api/generate-agora-token`、`/api/invite-agent`、`/api/stop-conversation` 和诊所工具。浏览器通过 Next.js 启停 Agent，Agora 调用指定工具服务器的 `/api/clinic` 并接收结构化结果。`DEMO_STATEFUL_API_ORIGIN` 是另一个可选配置，在前端构建时指定 **前端 → 整个应用后端** 的转发地址，默认留空。独立前端方案仍将启停与工具请求发往同一后端；启动时会在那里初始化联系人、频道和会话状态，因此只改工具 URL 并不能形成独立工具服务。将来拆分需要明确的会话初始化及状态共享协议。
+
 
 <a id="deployment"></a>
 
@@ -133,7 +138,7 @@ Agora 必须能通过该公开 HTTPS 地址访问 `/api/clinic`；浏览器能�
 
 本演示可以部署为 **一个常驻 Node 进程或一个 Docker 容器**。保持 `REDIS_URL` 和 `DEMO_STATEFUL_API_ORIGIN` 为空。部署后使用与本地相同的内存存储，真实预约由 Cal.com 保存，无需 Redis 账户。
 
-使用 Node.js 24 和 pnpm 9.15.9，参考 `env.local.example` 配置 `.env.local`，不要覆盖已有凭据。将 `CLINIC_TOOL_BASE_URL` 设为服务器的公开 HTTPS 源地址（不含 `/api/clinic`），需要时添加上文的 Cal.com 和 RTM 凭据。
+使用 Node.js 24 和 pnpm 9.15.9，参考 `env.local.example` 配置 `.env.local`，不要覆盖已有凭据。将 `AGENT_TOOL_SERVER_URL` 设为服务器的公开 HTTPS 源地址（不含 `/api/clinic`），需要时添加上文的 Cal.com 和 RTM 凭据。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -166,7 +171,7 @@ curl --fail http://127.0.0.1:3000/api/clinic/config
 
 **重启行为：** 重启或重新部署会清空通话状态、验证授权/尝试次数/已用验证码记录、重试记录和模拟预约。真实 Cal.com 预约仍然存在。计划重启前结束通话，之后开启新通话并重新验证邮箱以查找已有预约。如果写操作中断，请先确认服务端的实际结果，再决定重试；不能假设进程丢失后仍保留防重复操作或验证码重放保护。
 
-**可选的独立前端：** 在 Vercel 等平台的 Next.js 前端构建时设置 `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example`，把 token/start/stop 以及 `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` 转发到这个单后端。后端的 `CLINIC_TOOL_BASE_URL` 指向同一个后端源地址，服务密钥仅放在后端，两边构建使用相同的公开 App ID。这依赖 Next.js 转发功能，不是静态导出。后端的 `DEMO_STATEFUL_API_ORIGIN` 保持为空。前端可扩容，但所有有状态请求必须到达同一后端。
+**可选的独立前端：** 在 Vercel 等平台的 Next.js 前端构建时设置 `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example`，把 token/start/stop 以及 `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` 转发到这个单后端。后端的 `AGENT_TOOL_SERVER_URL` 指向同一个后端源地址，服务密钥仅放在后端，两边构建使用相同的公开 App ID。这依赖 Next.js 转发功能，不是静态导出。后端的 `DEMO_STATEFUL_API_ORIGIN` 保持为空。前端可扩容，但所有有状态请求必须到达同一后端。
 
 <a id="deploy-to-vercel"></a>
 
@@ -178,7 +183,7 @@ curl --fail http://127.0.0.1:3000/api/clinic/config
 
 1. 点击按钮，将本仓库克隆到你的 Git 账户并导入 Vercel。
 2. 选择 **Next.js** 和 Node.js 24。
-3. 在 **Environment Variables** 中填写 `NEXT_PUBLIC_AGORA_APP_ID` 和 `NEXT_AGORA_APP_CERTIFICATE`。如果诊所 API 也在这里运行，还需设置 `REDIS_URL` 和 `CLINIC_TOOL_BASE_URL`，以及上文所需的 Cal.com/RTM 凭据，然后部署。
+3. 在 **Environment Variables** 中填写 `NEXT_PUBLIC_AGORA_APP_ID` 和 `NEXT_AGORA_APP_CERTIFICATE`。如果诊所 API 也在这里运行，还需设置 `REDIS_URL` 和 `AGENT_TOOL_SERVER_URL`，以及上文所需的 Cal.com/RTM 凭据，然后部署。
 
 Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环境。仅修改 README 或文档不会部署；`main` 上的应用、静态资源、依赖和构建配置变更会触发部署。凭据、路径过滤和手动部署详见[维护者部署说明（英文）](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)。生产部署 workflow 仅在 Community 仓库运行。
 
@@ -209,7 +214,7 @@ flowchart TB
   Browser -->|已授权快照| Server
 ```
 
-Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 执行模拟排班或可选 Cal.com 服务。单个 Node 进程使用内存；多个 API 进程或 Vercel 需要配置 REDIS_URL 共享会话、模拟预约和验证限制。工具结果返回模型后，RTM 通知浏览器读取已授权快照。配置 CLINIC_TOOL_BASE_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 执行模拟排班或可选 Cal.com 服务。单个 Node 进程使用内存；多个 API 进程或 Vercel 需要配置 REDIS_URL 共享会话、模拟预约和验证限制。工具结果返回模型后，RTM 通知浏览器读取已授权快照。配置 AGENT_TOOL_SERVER_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 <a id="faq-and-limitations"></a>
 

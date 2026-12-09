@@ -12,7 +12,7 @@ import { ClientStartRequest, AgentResponse } from '@/types/conversation';
 import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
-import { getScenarioTools } from '@/lib/agent-tools';
+import { getAgentToolServerUrl, getScenarioTools } from '@/lib/agent-tools';
 import { createClinicSession, getClinicSession } from '@/lib/clinic-booking';
 import { clinicProvider, calConfig } from '@/lib/cal-provider';
 import { setClinicIdentityContact } from '@/lib/clinic-identity';
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
     const clinicSession = createClinicSession();
     const clinicSessionId = getClinicSession(clinicSession)!;
-    let scenarioTools = getScenarioTools(process.env.CLINIC_TOOL_BASE_URL, clinicSession);
+    let scenarioTools = getScenarioTools(getAgentToolServerUrl(), clinicSession);
     let bookingUnavailableReason: string | undefined;
     if (scenarioTools.length) {
       try {

@@ -106,18 +106,23 @@ The default `stub` provider needs no calendar account. For a real demo calendar,
 CLINIC_BOOKING_PROVIDER=cal
 CAL_API_KEY=your_private_cal_api_key
 CAL_EVENT_TYPE_ID=your_event_type_id
-CLINIC_TOOL_BASE_URL=https://your-public-demo-origin.example
+AGENT_TOOL_SERVER_URL=https://your-public-demo-origin.example
 ```
 
 The HTTPS origin must reach this app's `/api/clinic` route so Agora can execute its tools. A localhost browser alone does not make that callback reachable. Hosted multi-instance deployments also need `REDIS_URL` for shared sessions and verification limits. Never put provider keys in `NEXT_PUBLIC_*` variables.
 
-For local testing, run `pnpm run dev` on port 3000 and, in a second terminal with ngrok authenticated, run `ngrok http 3000`. Set `CLINIC_TOOL_BASE_URL` in `.env.local` to the HTTPS origin ngrok reports, for example `https://your-demo.ngrok-free.app` (omit `/api/clinic`; the tool builder appends it). Restart the app and start a new call after changing this value: existing agents retain the callback registered at startup. Keep ngrok running during the call. The callback uses a signed per-call bearer token; do not put credentials in the URL. HTTPS validation alone does not prove public reachability.
+For local testing, run `pnpm run dev` on port 3000 and, in a second terminal with ngrok authenticated, run `ngrok http 3000`. Set `AGENT_TOOL_SERVER_URL` in `.env.local` to the HTTPS origin ngrok reports, for example `https://your-demo.ngrok-free.app` (omit `/api/clinic`; the tool builder appends it). Restart the app and start a new call after changing this value: existing agents retain the callback registered at startup. Keep ngrok running during the call. The callback uses a signed per-call bearer token; do not put credentials in the URL. HTTPS validation alone does not prove public reachability.
 
 Tools are defined in `lib/agent-tools.ts` and passed to Agora in the agent start configuration with `enable_tools`. Agora executes their HTTP bindings against this app. The active LLM is the configured OpenAI provider; this recipe does not host a custom LLM proxy or a `/chat/completions` tool loop.
 
 For server-pushed UI notifications, configure server-only `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` (Agora REST credentials, different from the App Certificate). Without them, the UI labels the manual **Refresh appointment** fallback. With RTM configured, committed tool actions send a notification and the browser fetches its authenticated snapshot; refresh and reconnect recover missed notifications.
 
 Enter a sample name and an email you control before starting. Cal.com mode creates real calendar events and may send booking emails. Returning callers request Cal.com's native email code, enter it in the browser, then ask the agent to find, reschedule or cancel their appointments. Codes never enter model context. Returning lookup covers upcoming and pending appointments, not full past/cancelled history. Only the verified email and configured event type are eligible; a name, email or reference alone cannot unlock another caller's booking. The code may repeat within Cal.com's verification window: if it was already used in another call, continue in the original call or wait 15 minutes before trying again. Email verification proves access to the booking contact, not legal or patient identity. If the caller cannot access that email, use the front-desk fallback; do not bypass verification.
+
+`AGENT_TOOL_SERVER_URL` is a server runtime setting for **Agora → tool server** requests. It replaces `CLINIC_TOOL_BASE_URL`; the old name remains accepted when the new value is blank/unset. A nonblank new value takes precedence and an invalid value fails configuration instead of falling back. `SCENARIO_TOOL_BASE_URL` is not used by this clinic.
+
+By default, the same Next.js backend serves `/api/generate-agora-token`, `/api/invite-agent`, `/api/stop-conversation` and the clinic tools. The browser starts/stops the agent through Next.js; Agora calls `/api/clinic` on the configured tool server and receives the structured result. `DEMO_STATEFUL_API_ORIGIN` is a different, optional **frontend → whole app backend** proxy setting, read at frontend build time. Leave it empty for the default deployment. The split-frontend recipe still sends start/stop and tools to the same backend; changing the tool URL alone does not create an independent tool service because startup initializes contact/channel/session state there. A future separate tool service needs an explicit session-bootstrap/state-sharing contract.
+
 
 <a id="deployment"></a>
 
@@ -127,7 +132,7 @@ Enter a sample name and an email you control before starting. Cal.com mode creat
 
 For this demo, host the app as **one long-lived Node process or one Docker container**. Leave `REDIS_URL` and `DEMO_STATEFUL_API_ORIGIN` empty. The same in-memory store works locally and on that deployed server; Cal.com remains the source of real appointments. No Redis account is needed.
 
-Use Node.js 24 and pnpm 9.15.9. Fill `.env.local` from `env.local.example` without overwriting existing credentials. Set `CLINIC_TOOL_BASE_URL` to the server's public HTTPS origin (no `/api/clinic` suffix); configure the Cal.com and RTM credentials above if using those features. Build and run:
+Use Node.js 24 and pnpm 9.15.9. Fill `.env.local` from `env.local.example` without overwriting existing credentials. Set `AGENT_TOOL_SERVER_URL` to the server's public HTTPS origin (no `/api/clinic` suffix); configure the Cal.com and RTM credentials above if using those features. Build and run:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -160,7 +165,7 @@ With the callback origin configured, `bookingEnabled` should be `true`. These ch
 
 **Restart behavior:** memory clears on restart/redeploy, including active calls, verification grants/attempts/used-code markers, retry records and stub bookings. Real Cal.com appointments remain. End active calls before a planned restart, start a fresh call and verify email again to retrieve existing appointments. If a booking/change was interrupted, check its provider outcome before retrying; replay protection and duplicate-write recovery do not survive a lost process.
 
-**Optional separate frontend:** keep this one backend and set `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` at build time on a separately hosted Next.js frontend, including Vercel. Its rewrites proxy token/start/stop plus `/api/clinic`, `/api/clinic/config` and `/api/clinic/identity` to the backend. Set `CLINIC_TOOL_BASE_URL` on the backend to that same backend origin. Keep provider secrets there and use the same public Agora App ID for both builds. This uses a Next.js frontend, not a static export. Leave the rewrite variable empty on the backend. Only the frontend may scale without shared state; every stateful request must reach the one backend.
+**Optional separate frontend:** keep this one backend and set `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example` at build time on a separately hosted Next.js frontend, including Vercel. Its rewrites proxy token/start/stop plus `/api/clinic`, `/api/clinic/config` and `/api/clinic/identity` to the backend. Set `AGENT_TOOL_SERVER_URL` on the backend to that same backend origin. Keep provider secrets there and use the same public Agora App ID for both builds. This uses a Next.js frontend, not a static export. Leave the rewrite variable empty on the backend. Only the frontend may scale without shared state; every stateful request must reach the one backend.
 
 ### Deploy to Vercel
 
@@ -170,7 +175,7 @@ If the clinic API itself runs on Vercel, configure `REDIS_URL` for shared state;
 
 1. Click the button to clone this repository into your Git account and import it into Vercel.
 2. Select **Next.js** and Node.js 24.
-3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**. For clinic tools hosted here, also set `REDIS_URL` and `CLINIC_TOOL_BASE_URL`, plus the optional Cal.com/RTM credentials described above, then deploy.
+3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**. For clinic tools hosted here, also set `REDIS_URL` and `AGENT_TOOL_SERVER_URL`, plus the optional Cal.com/RTM credentials described above, then deploy.
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
 
@@ -199,7 +204,7 @@ flowchart TB
   Browser -->|Authenticated snapshot| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API executes the simulated schedule or the optional Cal.com provider. A single deployed Node process uses memory; optional server-side REDIS_URL shares call state and verification limits when using multiple API processes or Vercel. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API executes the simulated schedule or the optional Cal.com provider. A single deployed Node process uses memory; optional server-side REDIS_URL shares call state and verification limits when using multiple API processes or Vercel. Set AGENT_TOOL_SERVER_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
