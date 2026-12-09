@@ -40,7 +40,7 @@ Developers may connect their own free individual Cal.com account and Google/Outl
 
 ## Endpoint configuration
 
-Use `AGENT_TOOL_SERVER_URL` for the public HTTPS origin called by Agora; the app appends `/api/clinic`. Preserve `CLINIC_TOOL_BASE_URL` only as a fallback when the canonical variable is blank/unset, and reject an invalid canonical value instead of falling back. Do not add an unused `SCENARIO_TOOL_BASE_URL` alias. Token/start/stop and tools use the same Next.js backend and session store by default. `DEMO_STATEFUL_API_ORIGIN` is a separate frontend build-time proxy for all app APIs, not a tool-only endpoint; leave it empty on the backend. Do not claim a separately hosted tool service without implementing its session-bootstrap/state contract.
+Use `AGENT_TOOL_SERVER_URL` for the public HTTPS origin called by Agora; the app appends `/api/clinic`. Use this exact variable name in runtime code, environment templates and deployment workflows. A blank/unset value disables voice tools; reject invalid nonblank origins. Do not add compatibility aliases. Token/start/stop and tools use the same Next.js backend and session store by default. `DEMO_STATEFUL_API_ORIGIN` is a separate frontend build-time proxy for all app APIs, not a tool-only endpoint; leave it empty on the backend. Do not claim a separately hosted tool service without implementing its session-bootstrap/state contract.
 
 ## Start here
 

@@ -37,18 +37,17 @@ async function main() {
     assert.equal(getAgentToolServerUrl(), undefined);
     assert.equal((await (await getClinicConfig()).json()).bookingEnabled, false);
     process.env.CLINIC_TOOL_BASE_URL = 'https://legacy-clinic.example.test/';
-    assert.equal(getAgentToolServerUrl(), 'https://legacy-clinic.example.test');
+    assert.equal(getAgentToolServerUrl(), undefined, 'Old configuration names must not enable tools');
     process.env.AGENT_TOOL_SERVER_URL = '  ';
-    assert.equal(getAgentToolServerUrl(), 'https://legacy-clinic.example.test');
-    assert.equal((await (await getClinicConfig()).json()).bookingEnabled, true);
+    assert.equal(getAgentToolServerUrl(), undefined, 'Old configuration names must not enable tools');
+    assert.equal((await (await getClinicConfig()).json()).bookingEnabled, false);
     for (const invalid of ['not-a-url', 'http://tools.example.test', 'https://tools.example.test/api/clinic',
       'https://tools.example.test?key=value', 'https://tools.example.test/#fragment', 'https://user:password@tools.example.test']) {
       process.env.AGENT_TOOL_SERVER_URL = invalid;
       assert.throws(() => getAgentToolServerUrl(), /AGENT_TOOL_SERVER_URL.*HTTPS origin/);
       assert.throws(() => getScenarioTools(invalid, 'synthetic-session'), /AGENT_TOOL_SERVER_URL.*HTTPS origin/);
-      assert.equal((await getClinicConfig()).status, 503, 'Invalid canonical URL must not silently use the valid legacy alias.');
+      assert.equal((await getClinicConfig()).status, 503, 'Invalid tool-server origin must fail even when an obsolete variable is set.');
     }
-    delete process.env.CLINIC_TOOL_BASE_URL;
     delete process.env.AGENT_TOOL_SERVER_URL;
     for (const origin of [undefined, 'https://legacy-tools.example.test']) {
       if (origin) process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = origin;
@@ -67,7 +66,7 @@ async function main() {
       assert.deepEqual((sessionOptions as { remoteUids: string[] }).remoteUids, ['voice-user']);
       assert.equal(actual.instructions, getScenarioPrompt(config.id));
     }
-    process.env.CLINIC_TOOL_BASE_URL = 'https://clinic.example.test';
+    process.env.AGENT_TOOL_SERVER_URL = 'https://clinic.example.test';
     const response = await POST(new NextRequest('http://localhost/api/invite-agent', {
       method: 'POST',
       body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'voice-tools-channel' }),

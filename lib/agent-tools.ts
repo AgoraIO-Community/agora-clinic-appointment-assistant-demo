@@ -7,14 +7,13 @@ function toolServerOrigin(value?: string): string | undefined {
   if (!configured) return undefined;
   const url = URL.parse(configured);
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') {
-    throw new Error('AGENT_TOOL_SERVER_URL (legacy CLINIC_TOOL_BASE_URL) must be a public HTTPS origin without a path, query or credentials.');
+    throw new Error('AGENT_TOOL_SERVER_URL must be a public HTTPS origin without a path, query or credentials.');
   }
   return url.origin;
 }
 
 export function getAgentToolServerUrl(): string | undefined {
-  // A nonblank canonical value wins; an invalid value must not fall back silently.
-  return toolServerOrigin(process.env.AGENT_TOOL_SERVER_URL?.trim() || process.env.CLINIC_TOOL_BASE_URL);
+  return toolServerOrigin(process.env.AGENT_TOOL_SERVER_URL);
 }
 
 export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] {

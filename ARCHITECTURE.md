@@ -26,7 +26,7 @@ LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subsc
 
 ## Tool server and app API addresses
 
-`AGENT_TOOL_SERVER_URL` is the public HTTPS origin that Agora calls for tools; the application appends `/api/clinic`. It is read at server runtime and is not a model-provider URL. `CLINIC_TOOL_BASE_URL` remains a legacy fallback only when the canonical value is blank/unset. A nonblank canonical value wins, including configuration errors; paths, queries, credentials and non-HTTPS URLs are rejected. This clinic does not consume `SCENARIO_TOOL_BASE_URL`.
+`AGENT_TOOL_SERVER_URL` is the public HTTPS origin that Agora calls for tools; the application appends `/api/clinic`. It is read at server runtime and is not a model-provider URL. Use this exact variable name in local and deployed environments. A blank/unset value disables voice tools. Paths, queries, fragments, credentials and non-HTTPS URLs are rejected.
 
 The default is one Next.js backend: the browser calls its token/start/stop endpoints, and Agora calls its signed clinic tool endpoint. Startup binds the contact and RTM channel to the same clinic state store used by tools. `DEMO_STATEFUL_API_ORIGIN` changes where a separately deployed Next.js frontend proxies **all** app API routes at build time; it does not move only tools. Keep it empty on the backend and in the default combined deployment.
 
