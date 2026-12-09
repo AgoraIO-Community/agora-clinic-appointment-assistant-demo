@@ -2,11 +2,11 @@
 
 ## Components
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js signs credentials, starts and stops the managed Agent, and serves the fictional scheduling API.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js signs credentials, starts and stops the managed Agent, and serves the clinic tool API with a default stub or optional Cal.com provider.
 
 ## Session time limit
 
-LandingPage enforces a ten-minute browser session deadline from successful startup. It reuses the manual stop flow, checks wall time every second and on focus/visibility changes, and retries failed stops every five seconds. Successful stop retains the transcript and shows a timeout notice; starting again resets the deadline. Effect cleanup removes the timer/listeners. This is not a server-side usage cap: closed pages, suspended devices and network failures can delay Agent shutdown.
+LandingPage enforces a ten-minute browser session deadline from successful startup. It reuses the manual stop flow, checks wall time every second and on focus/visibility changes, and retries failed stops every five seconds. Successful stop retains session history internally, keeps the appointment workspace and shows a timeout notice; starting again resets the deadline. Effect cleanup removes the timer/listeners. This is not a server-side usage cap: closed pages, suspended devices and network failures can delay Agent shutdown.
 
 The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. The last minute is highlighted, with an automatic-stop notice for screen readers. At the deadline the timer stays at 00:00 until stopping succeeds. Screen readers do not announce every tick.
 
@@ -16,7 +16,7 @@ The page requests an RTC/RTM token and starts the managed Agent using requester_
 
 ## State
 
-Scenario instructions and static public reference material are bundled with the app. The transcript, Inspector and calendar confirmation state live in browser memory. On Vercel the clinic API stores per-call offers, booking requests and receipt selections in Redis. The fictional calendar is shared across calls. Booking and rescheduling update the session and calendar atomically. Only the last four digits of the optional callback number are stored.
+Scenario instructions and static public reference material are bundled with the app. The transcript, Inspector and calendar confirmation state live in browser memory. On Vercel the clinic API stores per-call offers, booking requests and receipt selections in Redis. The fictional calendar is shared across calls. Booking and rescheduling update the session and calendar atomically. Only the last four digits of the optional callback number are stored in the stub. Cal.com mode keeps a private per-call contact, verification grant, offered slots, operation records and safe appointment selections; the external provider owns calendar bookings. Do not mistake Redis transactions for atomic Cal.com operations.
 
 Earliest-opening and dated searches bind their required top-level arguments to the existing REST search action. For exact times, exclusions or an undated time of day, the REST tool binds one required `input` object containing the caller’s preferences. A missing variable in an Agora REST template fails before the clinic receives the request. See [Agora custom tools](https://docs.agora.io/en/ai/build/tools/custom-tools).
 
@@ -26,9 +26,9 @@ LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subsc
 
 ## Deployment
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js signs credentials, starts and stops the managed Agent, and serves the fictional scheduling API.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js signs credentials, starts and stops the managed Agent, and serves the clinic tool API with a default stub or optional Cal.com provider.
 
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. Set the server-side REDIS_URL for each hosted environment. A local single-process demo can use memory when Redis is omitted. Set CLINIC_TOOL_BASE_URL to its public HTTPS origin to enable booking via Agora voice tools. Verify actual speech and hosted access separately.
+Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. Set the server-side REDIS_URL for each hosted environment. A local single-process demo can use memory when Redis is omitted. Set CLINIC_TOOL_BASE_URL to its public HTTPS origin to enable booking via Agora voice tools. For Cal.com, set `CLINIC_BOOKING_PROVIDER=cal`, `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`; see the README setup. Server RTM publishing additionally requires `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET`. These are REST credentials, not the App Certificate. Verify actual speech and hosted access separately.
 
 ## Usage FAQ ownership
 
@@ -36,13 +36,19 @@ Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CER
 
 ## Conversation behavior
 
-The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. For routine symptoms, the assistant uses the patient's age group and the clinic's supported departments to suggest a starting point. The clinic front desk handles cancellations and clinical questions.
+The assistant handles clinic information and administrative visit classification. An emergency prompt interrupts intake immediately with guidance to call 911 or the local emergency number. For routine symptoms, the assistant uses the patient's age group and the clinic's supported departments to suggest a starting point. The agent can cancel a selected demo appointment after confirmation; clinical questions and unsupported operations still go to the clinic front desk.
 
-For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional schedules. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
+For new bookings, confirm Adult care or Pediatrics, then confirm the visit type before searching. The two departments have separate fictional stub schedules. Cal.com mode maps both labels to one configured 30-minute event type for one clinician. Booking requires a sample patient name and explicit confirmation. A sample callback number is optional and can be local or international. The service checks the selected opening within its department and returns the same result on retry.
 
-Sample bookings are indexed by reference. A voice session selects a previous booking when the sample patient name and original Boston date and time match one record. If that lookup cannot select a record, use the booking reference and sample last name. Rescheduling checks the latest offer and updates the booking atomically after confirmation. Resetting intake clears the session's selection and offers so the caller can begin a separate booking. A returning call can look up the appointment from any backend process using the same Redis store.
+The booking tool also accepts an optional `reasonForVisit` supplied by the caller and read back with the other details. The server normalizes it to a short string (maximum 240 characters), retains it in the stub appointment or Cal intake metadata, and returns it to the receipt. Cal.com receives a readable visit summary in `bookingFieldsResponses.notes`; the event type must keep its default `notes` field enabled. Rescheduling preserves these details. Never invent a diagnosis or insert the full transcript into provider notes.
 
-The browser polls the session for booking progress and displays the selected appointment as a card. The card shows the reference, the appointment details and an optional Google Calendar action. A sample callback number is displayed by its last four digits.
+Stub bookings retain sample name/date/reference lookup for demonstration; this is not authentication. Cal.com mode disables those lookup paths. The server binds the pre-call contact to the signed session, sends/verifies a native Cal.com email code, and grants time-limited access to the same normalized email. Booking lists and single-booking reads must also match the configured event type and single-attendee owner. Only safe fields and app-owned references reach the model/browser. Codes, raw provider payloads and other attendees never enter model context. Appointments created in the current signed session remain accessible there without a second verification challenge. Email verification proves access to the booking contact, not legal or patient identity. Callers without access to that mailbox use the front-desk fallback; no lookup bypass is provided.
+
+The Cal.com adapter records operation intent before sending writes. Repeated submissions reuse the recorded operation; uncertain outcomes require status reconciliation instead of blind rebooking. Rescheduling requires a current offer and caller confirmation; cancellation retains a cancelled receipt. Resetting intake must not erase an unresolved mutation. A later call verifies email and retrieves matching upcoming/pending appointments, choosing by date/time if more than one exists. Past/cancelled history is not a returning lookup feature; a current-session cancellation still retains its receipt.
+
+After a committed tool action, `lib/clinic-events.ts` publishes a `clinic.snapshot.changed` RTM event with the session ID and revision. The browser checks channel/publisher/session/revision, coalesces notifications, and fetches `/api/clinic` with its signed session. The message payload is never appointment truth. Initial reads, reconnect/focus and an explicit Refresh appointment action recover missed updates. There is no routine polling. Without RTM REST credentials, the UI clearly advertises manual refresh.
+
+The receipt displays booked/pending/cancelled state and server-returned openings. Cal.com cards show the actual demo booking result; they do not offer a second Google event-template save. The stub retains its optional Google Calendar link and explicitly user-confirmed save state.
 
 ## Token lifetime compatibility
 
@@ -58,4 +64,12 @@ The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including th
 
 The frontend can route its existing API paths to a separate backend by setting DEMO_STATEFUL_API_ORIGIN at build time. Configure CLINIC_TOOL_BASE_URL on the backend to its public HTTPS origin. Keep DEMO_STATEFUL_API_ORIGIN empty when the frontend and API share a deployment.
 
-Check the hosted flow by starting a session from Vercel, completing the business transaction, and verifying that the transcript displays the resulting receipt.
+Check the hosted flow by starting a session from Vercel, completing the business transaction, and verifying that the appointment workspace displays the resulting receipt.
+
+## Workspace and captions
+
+`ClinicAppointmentWorkspace` renders authenticated offered slots, search filters, tentative selection, verification state and confirmed receipts. Day tabs filter only returned slots. Signed `select_slot` validates the offered slot and expiration without booking; the browser refreshes the snapshot rather than overwriting newer selections from the POST result. It sends the canonical intent via toolkit `sendText` with `APPEND`. `show_selected_clinic_opening` gives the model authoritative selection; booking/rescheduling still require explicit confirmation and a current offer. New searches invalidate prior choices. Snapshot fields distinguish pending, expired, truncated and empty offers. One local expiry timer removes expired choices; there is no periodic API polling.
+
+`ClinicCaptions` renders only the latest real turn and collapses after its final linger. Partial text has a bounded stale fallback; actual speaking state holds the current agent turn. Interruptions clear agent captions without clearing a newly arriving user turn. Long turns follow new text, deliberate scrollback pauses following, and the reader can resume. Screen readers receive final text rather than every partial. Full normalized toolkit history stays internal for Inspector. `clinic-caption-turn` reads TEXT-mode metadata.final / metadata.turn_status because toolkit helper status is END even for partials; identity includes uid, turn and stream. RTC/RTM ownership and UID normalization are unchanged.
+
+Calendar view, page and expanded details are local presentation state. A changed server search moves the day view; authoritative selection and booking results determine review/receipt. Local navigation never creates appointments. Provider-specific calendar bounds come from `clinicSearchDateRange`, shared with backend constants. The existing state-driven AgentSignal remains mounted across views; speaker labels/icons/accent distinguish current-turn captions without changing transcript or RTC ownership.

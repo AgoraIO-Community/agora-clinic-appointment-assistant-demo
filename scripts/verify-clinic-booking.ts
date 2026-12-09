@@ -1,3 +1,4 @@
+process.env.CLINIC_BOOKING_PROVIDER = 'stub';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { NextRequest } from 'next/server';
@@ -7,7 +8,7 @@ import { createClinicSession, findClinicSlots, getClinicBookingStatus, getClinic
 import { googleCalendarUrl, type SlotSearch } from '../lib/clinic-schedule';
 
 const search: SlotSearch = { department: 'adult', visitType: 'follow_up', date: '2026-03-09', period: 'afternoon', preferredTime: '13:00', avoidTimes: ['15:00'] };
-const contact = { patientName: 'Taylor Morgan', phone: '6175550131' };
+const contact = { patientName: 'Taylor Morgan', phone: '6175550131', reasonForVisit: 'Routine follow-up requested by caller.' };
 async function verifyScheduling() {
   const now = new Date('2026-03-06T15:00:00Z');
   const options = await findClinicSlots('first', search, now);
@@ -20,15 +21,18 @@ async function verifyScheduling() {
   const submitted = await submitClinicBooking('first', selected, contact, now);
   assert.equal(submitted.status, 'pending');
   assert.deepEqual(await submitClinicBooking('first', selected, contact, now), submitted);
+  assert.equal((await submitClinicBooking('first', selected, { ...contact, reasonForVisit: 'Different request' }, now)).status, 'booking_conflict');
   assert.equal((await submitClinicBooking('first', { ...selected, slotId: 'another-slot' }, contact, now)).status, 'booking_conflict');
   assert.equal((await submitClinicBooking('first', selected, { patientName: 'Other Patient' }, now)).status, 'booking_conflict');
   const completedReceipt = await getClinicReceipt('first', now);
   assert.equal(completedReceipt.checking, false);
   assert.equal(completedReceipt.appointment?.patientName, contact.patientName);
+  assert.equal(completedReceipt.appointment?.reasonForVisit, contact.reasonForVisit);
   await setImmediate();
   const booked = await getClinicBookingStatus('first', slot.id, now);
   assert.equal(booked.status, 'booked');
   assert.deepEqual(await submitClinicBooking('first', selected, contact, now), booked);
+  assert.equal((await submitClinicBooking('first', selected, { ...contact, reasonForVisit: 'Different request' }, now)).status, 'booking_conflict');
   assert.equal((await submitClinicBooking('first', selected, { ...contact, phone: '7777' }, now)).status, 'booking_conflict');
   assert.equal((await getClinicBookingStatus('first', 'different-slot', now)).status, 'idle');
   await submitClinicBooking('second', selected, contact, now);
@@ -83,6 +87,9 @@ async function verifyApi() {
   assert.equal((await request({ ...booking, ...contact, confirmed: false }, clinicSession)).status, 400);
   assert.equal((await request({ ...booking, phone: contact.phone, confirmed: true }, clinicSession)).status, 400);
   assert.equal((await request({ ...booking, ...contact, phone: '123', confirmed: true }, clinicSession)).status, 400);
+  for (const reasonForVisit of ['x'.repeat(241), 42, { text: 'invalid' }]) {
+    assert.equal((await request({ ...booking, ...contact, reasonForVisit, confirmed: true }, clinicSession)).status, 400);
+  }
   assert.equal((await (await request(status, clinicSession)).json()).status, 'idle');
   const pending = await (await request({ ...booking, ...contact, phone: '+44 7700 900123', confirmed: true }, clinicSession)).json();
   assert.equal(pending.status, 'pending');
@@ -94,6 +101,7 @@ async function verifyApi() {
   assert.equal(appointment.department, 'adult');
   assert.equal(appointment.patientName, contact.patientName);
   assert.equal(appointment.phoneLastFour, '0123');
+  assert.equal(appointment.reasonForVisit, contact.reasonForVisit);
   assert.doesNotMatch(JSON.stringify(appointment), /447700900123/);
   assert.deepEqual((await (await request({ action: 'receipt' }, clinicSession)).json()).appointment, appointment);
   const other = createClinicSession();
@@ -249,7 +257,29 @@ async function verifyAppointmentManagement() {
   assert.equal((await call({ action: 'lookup_appointment', input: { reference, lastName: 'Demo' } }, ambiguous)).appointment.reference, reference);
 }
 
+async function verifyCancellation() {
+  const owner = createClinicSession();
+  const stranger = createClinicSession();
+  async function call(token: string, body: Record<string, unknown>) {
+    const response = await POST(new NextRequest('https://clinic.example.test/api/clinic', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const preferences = { department: 'adult', visitType: 'general_consultation' };
+  const selected = (await call(owner, { action: 'search', ...preferences })).options[0];
+  await call(owner, { action: 'book', ...preferences, slotId: selected.id, patientName: 'Cancellation Demo', confirmed: true });
+  const receipt = await call(owner, { action: 'receipt' });
+  const input = { reference: receipt.appointment.reference, confirmed: true };
+  assert.equal((await call(stranger, { action: 'cancel', input })).status, 'not_found');
+  assert.equal((await call(owner, { action: 'cancel', input: { ...input, confirmed: false } })).status, 'confirmation_required');
+  assert.equal((await call(owner, { action: 'cancel', input })).status, 'cancelled');
+  assert.equal((await call(owner, { action: 'cancel', input })).status, 'cancelled');
+  assert.equal((await call(owner, { action: 'receipt' })).appointment.status, 'cancelled');
+  const released = await call(stranger, { action: 'search', input: { ...preferences, date: selected.date, preferredTime: selected.time } });
+  assert.ok(released.options.some((slot: { id: string }) => slot.id === selected.id));
+}
+
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'test-only-clinic-certificate';
-verifyScheduling().then(verifyVoiceSearchTransport).then(verifyApi).then(verifyAppointmentManagement)
-  .then(() => console.log('Clinic booking, lookup, rescheduling and restart checks passed.'))
+verifyScheduling().then(verifyVoiceSearchTransport).then(verifyApi).then(verifyAppointmentManagement).then(verifyCancellation)
+  .then(() => console.log('Clinic booking, lookup, rescheduling, cancellation, slot release and restart checks passed.'))
   .catch((error) => { console.error(error); process.exitCode = 1; });

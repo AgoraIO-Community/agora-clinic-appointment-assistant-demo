@@ -15,6 +15,7 @@ export interface AgoraTokenData {
 export interface ClientStartRequest {
   requester_id: string;
   channel_name: string;
+  clinicContact?: { patientName: string; email: string };
 }
 
 export interface StopConversationRequest {
@@ -27,6 +28,8 @@ export interface AgentResponse {
   state: string;
   clinicSession?: string;
   bookingEnabled?: boolean;
+  clinicProvider?: 'stub' | 'cal';
+  rtmUpdates?: boolean;
 }
 
 export interface AgoraRenewalTokens {

@@ -959,10 +959,26 @@ button:disabled {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.clinic-summary-address { grid-column: 1 / -1; }
+.clinic-summary-address, .clinic-summary-reason { grid-column: 1 / -1; }
 .clinic-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .clinic-summary dt { color: var(--muted-foreground); font-size: 0.8125rem; }
 .clinic-summary dd { overflow-wrap: anywhere; }
+.clinic-contact { margin: 24px 0; padding: 18px; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
+.clinic-contact legend { padding: 0 6px; font-weight: 600; }
+.clinic-contact p, .clinic-verification p { font-size: 0.875rem; line-height: 1.5; }
+.clinic-contact-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+.clinic-contact-fields label, .clinic-code-form label { display: grid; gap: 6px; font-size: 0.875rem; text-align: left; }
+.clinic-contact-fields input, .clinic-code-form input { width: 100%; min-width: 0; min-height: 42px; }
+.clinic-mode { margin: 16px 0; font-size: 0.875rem; }
+.clinic-verification { display: grid; justify-items: start; gap: 10px; }
+.clinic-verification h3 { margin: 0; }
+.clinic-verification-status { font-size: 0.875rem; }
+.clinic-code-form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.clinic-code-form input { max-width: 180px; letter-spacing: 0.15em; }
+.clinic-slot-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
+.clinic-slot-list li { border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.875rem; }
+.clinic-sync { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }
+@media (max-width: 600px) { .clinic-contact-fields, .clinic-slot-list { grid-template-columns: 1fr; } }
 @media (max-width: 800px) { .demo-business { padding: 0 20px 32px; } }
 
 @media (max-width: 480px) {
@@ -976,4 +992,114 @@ button:disabled {
     margin-left: auto;
     gap: 4px;
   }
+}
+
+/* One scheduling surface leaves space for the receptionist and current turn. */
+html.agent-ui-root .clinic-workspace-shell { display: flex; flex-direction: column; gap: 16px; max-width: 600px; min-height: 0; padding: 24px 24px 20px; }
+html.agent-ui-root .clinic-workspace-shell .demo-sidebar { position: static; order: -1; padding: 0; width: 100%; }
+.clinic-workspace-shell .demo-agent { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 72px; }
+.clinic-workspace-shell .demo-signal-canvas { width: 160px; height: 72px; }
+.clinic-workspace-shell .demo-agent-control { position: static; order: 2; }
+.clinic-workspace-shell .demo-agent-copy:not(.sr-only) { text-align: left; position: static; clip-path: none; width: auto; height: auto; overflow: visible; }
+.clinic-workspace-shell .demo-agent-copy p { margin-top: 0; font-size: 11px; }
+.clinic-workspace-shell .demo-agent-copy h2 { font-size: 13px; line-height: 20px; }
+
+.clinic-entry-layout { width: 100%; }
+html.agent-ui-root .clinic-entry-layout .demo-welcome h2 { font-size: 30px; line-height: 1.15; }
+.clinic-entry-layout .demo-features, .clinic-entry-layout .demo-built-with { display: none; }
+.clinic-entry-layout .demo-lead { margin-top: 12px; font-size: 14px; line-height: 22px; }
+.clinic-entry-layout .clinic-contact { margin: 18px 0; }
+.clinic-voice-session { height: auto; min-height: 0; }
+.clinic-voice-session .demo-session-heading { margin-bottom: 10px; padding-right: 0; }
+.clinic-voice-session .demo-session-meta { width: 100%; justify-content: space-between; }
+.clinic-workspace-host, .clinic-session-content, .clinic-appointment-workspace { min-width: 0; width: 100%; }
+.clinic-scheduler { padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
+.clinic-scheduler-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
+.clinic-scheduler-header h2 { font-size: 18px; line-height: 26px; font-weight: 500; letter-spacing: -.025em; }
+.clinic-scheduler-header p { font-size: 11px; color: var(--muted-foreground); margin-top: 2px; }
+.clinic-time-zone { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 11px; color: var(--muted-foreground); margin-top: 5px; }
+.clinic-time-zone svg { width: 12px; height: 12px; }
+.clinic-scheduler-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 11px; color: var(--muted-foreground); }
+.clinic-calendar-modes { display: flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--muted); }
+.clinic-calendar-modes button { font-size: 11px; padding: 6px 10px; border-radius: 5px; }
+.clinic-calendar-modes button[aria-pressed='true'] { background: var(--background); color: var(--foreground); box-shadow: 0 1px 3px #0001; }
+.clinic-calendar-pager, .clinic-time-pagination { display: flex; align-items: center; gap: 6px; }
+.clinic-calendar-pager button, .clinic-time-pagination button { display: grid; place-items: center; width: 30px; height: 32px; border-radius: 6px; }
+.clinic-calendar-pager svg, .clinic-time-pagination svg { width: 15px; height: 15px; }
+.clinic-calendar-pager button:hover:not(:disabled), .clinic-time-pagination button:hover:not(:disabled) { background: var(--muted); }
+.clinic-calendar-pager button:disabled, .clinic-time-pagination button:disabled { opacity: .3; }
+.clinic-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.clinic-calendar-month { gap: 2px 4px; }
+.clinic-calendar-month .clinic-calendar-day { min-height: 30px; gap: 2px; }
+.clinic-calendar-weekday { text-align: center; font-size: 10px; color: var(--muted-foreground); padding: 4px 0; }
+.clinic-calendar-day { min-height: 36px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; }
+.clinic-calendar-week .clinic-calendar-day { min-height: 68px; border: 1px solid var(--border); }
+.clinic-calendar-day small { font-size: 9px; color: var(--muted-foreground); }
+.clinic-calendar-day i { width: 4px; height: 4px; border-radius: 50%; }
+.clinic-calendar-day .has-openings { background: #67c6ac; }
+.clinic-calendar-day:hover:not(:disabled) { background: var(--accent); box-shadow: inset 0 0 0 1px var(--primary); }
+.clinic-calendar-day:disabled { opacity: .3; }
+.clinic-time-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.clinic-time-button { min-height: 44px; border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; background: var(--background); }
+.clinic-time-button:hover:not(:disabled) { border-color: var(--foreground); }
+.clinic-time-button[aria-pressed='true'] { border-color: var(--primary); background: var(--accent); }
+.clinic-time-button:disabled { opacity: .6; }
+.clinic-time-pagination { justify-content: center; margin-top: 8px; font-size: 11px; color: var(--muted-foreground); }
+.clinic-scheduler-hint { margin-top: 12px; font-size: 11px; line-height: 17px; color: var(--muted-foreground); }
+.clinic-scheduler-empty { min-height: 116px; display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+.clinic-scheduler-empty svg { width: 24px; height: 24px; }
+.clinic-selected-review, .clinic-compact-receipt { display: grid; justify-items: start; gap: 12px; padding: 6px 0; }
+.clinic-selected-review h3, .clinic-compact-receipt h3 { font-size: 22px; line-height: 1.3; font-weight: 500; letter-spacing: -.025em; }
+.clinic-selected-review p, .clinic-compact-receipt p { font-size: 12px; line-height: 19px; color: var(--muted-foreground); }
+.clinic-status-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.clinic-status-chip svg { width: 13px; height: 13px; }
+.clinic-text-action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
+.clinic-text-action svg { width: 14px; height: 14px; }
+.clinic-scheduler > .clinic-text-action { margin-top: 8px; }
+.clinic-secondary-details { margin-top: 10px; font-size: 11px; color: var(--muted-foreground); line-height: 18px; width: 100%; }
+.clinic-secondary-details summary { cursor: pointer; padding: 4px 0; }
+.clinic-identity-panel[open] { border: 1px solid var(--border); border-radius: 18px; padding: 16px; background: var(--card); margin-top: 0; }
+.clinic-secondary-details[open] summary { margin-bottom: 8px; }
+.clinic-secondary-details p, .clinic-secondary-details li { margin-top: 6px; }
+.clinic-secondary-details .clinic-verification { padding: 8px 0; }
+.clinic-secondary-details .clinic-summary { font-size: 12px; margin: 8px 0; }
+.clinic-checking { font-size: 12px; margin-top: 10px; }
+.clinic-workspace-error { font-size: 12px; line-height: 18px; margin-top: 12px; color: var(--destructive); display: grid; gap: 6px; }
+.clinic-workspace-error button { justify-self: start; }
+.clinic-workspace-sync { margin-top: 4px; font-size: 10px; color: var(--muted-foreground); }
+.clinic-workspace-sync .clinic-sync { font-size: 10px; }
+.clinic-workspace-sync button { font-size: 10px; height: 28px; }
+html.agent-ui-root .clinic-voice-session .demo-dock-host { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: 16px; padding: 12px 0 4px; }
+html.agent-ui-root .clinic-voice-session .demo-voice-dock { align-self: center; height: auto; flex-wrap: wrap; justify-content: center; }
+.clinic-captions { padding: 12px 14px; border-radius: 12px; border: 1px solid #6db8ff40; border-left: 3px solid #6db8ff; background: #6db8ff0b; }
+.clinic-captions[data-speaker='user'] { border-color: #c3a6ff40; border-left-color: #c3a6ff; background: #c3a6ff0b; }
+.clinic-captions[hidden] { display: none; }
+.clinic-caption-speaker { display: flex; align-items: center; gap: 6px; color: #83c1ff; font-size: 11px; font-weight: 600; margin-bottom: 6px; }
+.clinic-captions[data-speaker='user'] .clinic-caption-speaker { color: #cbb4ff; }
+.clinic-caption-speaker svg { width: 14px; height: 14px; }
+.clinic-caption-speaker small { margin-left: auto; font-weight: 400; }
+.clinic-caption-text { font-size: 17px; line-height: 1.45; max-height: 75px; overflow-y: auto; overflow-wrap: anywhere; }
+.clinic-caption-text p { animation: clinic-caption-enter .15s ease-out; }
+.clinic-caption-follow { margin-top: 6px; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.clinic-captions-hidden { font-size: 11px; text-align: center; color: var(--muted-foreground); }
+@keyframes clinic-caption-enter { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .clinic-caption-text p { animation: none; } }
+@media (max-width: 700px) {
+  html.agent-ui-root .clinic-workspace-shell { padding: 8px 16px 16px; gap: 8px; }
+  .clinic-workspace-shell .demo-agent { min-height: 60px; }
+  .clinic-workspace-shell .demo-signal-canvas { height: 60px; width: 140px; }
+  .clinic-scheduler { padding: 16px; }
+  .clinic-scheduler-nav, .clinic-scheduler-header { flex-wrap: wrap; }
+  .demo-header-actions { flex-wrap: wrap; }
+  .clinic-scheduler-header { margin-bottom: 12px; }
+  .clinic-scheduler-header h2 { font-size: 17px; }
+  .clinic-time-button { font-size: 12px; }
+  .clinic-caption-text { font-size: 16px; max-height: 47px; }
+  .clinic-calendar-month { gap: 1px 4px; }
+  .clinic-calendar-month .clinic-calendar-day { min-height: 26px; gap: 1px; }
+  .clinic-calendar-month .clinic-calendar-weekday { padding: 0; line-height: 14px; }
+  html.agent-ui-root .clinic-voice-session .demo-dock-host { gap: 10px; margin-top: 8px; padding-top: 8px; }
+  .clinic-entry-layout .clinic-contact-fields { grid-template-columns: 1fr; gap: 10px; }
+  html.agent-ui-root .clinic-entry-layout .demo-welcome h2 { font-size: 27px; }
+  .clinic-entry-layout .demo-lead { font-size: 13px; line-height: 20px; }
 }

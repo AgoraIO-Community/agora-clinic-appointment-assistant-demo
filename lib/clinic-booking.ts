@@ -1,5 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { CLINIC_DEPARTMENTS, CLINIC_TIME_ZONE, VISIT_TYPES, type Appointment, type ClinicDepartment, type Slot, type SlotResults, type SlotSearch } from './clinic-schedule';
+import { CLINIC_DEPARTMENTS, CLINIC_TIME_ZONE, CLINIC_AVAILABILITY_WINDOW_DAYS, VISIT_TYPES, type Appointment, type ClinicDepartment, type Slot, type SlotResults, type SlotSearch } from './clinic-schedule';
+import { normalizeVisitReason } from './clinic-intake';
+import { MAX_WORKSPACE_SLOTS, OFFER_LIFETIME_MS, summarizeClinicAvailability } from './clinic-availability';
 import { SESSION_MS, withClinicState, type ClinicState, type BookingSelection, type BookingResult, type BookingContact } from './clinic-store';
 
 const TIMES: Record<ClinicDepartment, readonly string[]> = {
@@ -47,11 +49,11 @@ function availableSlots(state: ClinicState, department: ClinicDepartment, now: D
   const reserved = new Set<string>();
   for (const [reference, appointment] of Object.entries(state.appointments)) {
     if (Date.parse(appointment.endsAt) <= now.getTime()) delete state.appointments[reference];
-    else reserved.add(appointment.id);
+    else if (appointment.status !== 'cancelled') reserved.add(appointment.id);
   }
 
   const slots: Slot[] = [];
-  for (let day = 0; day < 14; day += 1) {
+  for (let day = 0; day < CLINIC_AVAILABILITY_WINDOW_DAYS; day += 1) {
     const utcDay = new Date(dayOne + day * 86400000);
     if (utcDay.getUTCDay() === 0 || utcDay.getUTCDay() === 6) continue;
     const date = utcDay.toISOString().slice(0, 10);
@@ -83,30 +85,39 @@ function findSlots(state: ClinicState, search: SlotSearch, now: Date): SlotResul
   const ranked = preferred === undefined ? alternatives : [...alternatives].sort((a, b) =>
     a.date.localeCompare(b.date) || Math.abs(toMinutes(a.time) - preferred) - Math.abs(toMinutes(b.time) - preferred),
   );
-  const options = (matches.length ? matches : ranked).slice(0, 3);
-  if (options.length) state.call.offer = { search, options, previousSlotId: selectedAppointment(state)?.id };
-  else delete state.call.offer;
+  const allOptions = matches.length ? matches : ranked;
+  const options = allOptions.slice(0, MAX_WORKSPACE_SLOTS);
+  const truncated = allOptions.length > options.length;
+  delete state.call.slotChoice;
+  state.call.offer = { search, options, expires: now.getTime() + OFFER_LIFETIME_MS, truncated, previousSlotId: selectedAppointment(state)?.id };
   if (state.call.request?.status === 'complete' && state.call.request.result.status === 'search_again') delete state.call.request;
-  return { options, matches: matches.length > 0 };
+  return { options: options.slice(0, 3), matches: matches.length > 0, availability: summarizeClinicAvailability(options, truncated) };
 }
 
 function bookClinicSlot(state: ClinicState, request: BookingSelection & { contact: BookingContact }, now: Date): BookingResult {
   const { department, visitType, slotId, contact } = request;
+  if (state.call.slotChoice && state.call.slotChoice.id !== slotId) return { status: 'selection_changed' } as const;
   const existing = selectedAppointment(state);
-  if (existing) return { status: existing.id === slotId && existing.department === department && existing.visitType === visitType ? 'booked' : 'already_booked', appointment: existing } as const;
+  if (existing && existing.status !== 'cancelled') {
+    const sameRequest = existing.id === slotId && existing.department === department && existing.visitType === visitType
+      && normalizeName(existing.patientName) === normalizeName(contact.patientName) && existing.phoneLastFour === contact.phoneLastFour
+      && existing.reasonForVisit === contact.reasonForVisit;
+    return sameRequest ? { status: 'booked', appointment: existing } as const : { status: 'booking_conflict' } as const;
+  }
   const offer = state.call.offer;
   const slot = offer?.options.find((option) => option.id === slotId);
-  if (!offer || !slot || offer.search.department !== department || offer.search.visitType !== visitType) return { status: 'search_again' } as const;
+  if (!offer || offer.expires <= now.getTime() || !slot || offer.search.department !== department || offer.search.visitType !== visitType) return { status: 'search_again' } as const;
   if (!availableSlots(state, department, now).some((option) => option.id === slotId)) {
     return { status: 'slot_taken', ...findSlots(state, offer.search, now) } as const;
   }
   const appointment = {
     ...slot, visitType, reference: 'APPT-' + randomUUID().slice(0, 8).toUpperCase(),
-    bookedAt: now.getTime(), patientName: contact.patientName, phoneLastFour: contact.phoneLastFour,
+    bookedAt: now.getTime(), patientName: contact.patientName, phoneLastFour: contact.phoneLastFour, reasonForVisit: contact.reasonForVisit,
   };
   state.appointments[appointment.reference] = appointment;
   showAppointment(state, appointment, now.getTime());
   delete state.call.offer;
+  delete state.call.slotChoice;
   return { status: 'booked', appointment } as const;
 }
 
@@ -125,25 +136,28 @@ export function findClinicSlots(session: string, search: SlotSearch, now = new D
   });
 }
 
-export async function submitClinicBooking(session: string, selection: BookingSelection, contact: { patientName: string; phone?: string }, now?: Date) {
+export async function submitClinicBooking(session: string, selection: BookingSelection, contact: { patientName: string; phone?: string; reasonForVisit?: string }, now?: Date) {
+  const reasonForVisit = normalizeVisitReason(contact.reasonForVisit);
+  if (reasonForVisit === null) return { status: 'invalid_request' } as const;
   const ack = await withClinicState(session, state => {
     const previous = state.call.request;
     const sameSelection = previous?.slotId === selection.slotId && previous.department === selection.department && previous.visitType === selection.visitType;
     const patientName = contact.patientName.trim().replace(/\s+/g, ' ');
     const phoneLastFour = contact.phone?.replace(/\D/g, '').slice(-4);
     const sameContact = (saved: BookingContact) => normalizeName(saved.patientName) === normalizeName(patientName)
-      && saved.phoneLastFour === phoneLastFour;
+      && saved.phoneLastFour === phoneLastFour && saved.reasonForVisit === reasonForVisit;
     if (previous?.status === 'pending') {
       if (!sameSelection || !sameContact(previous.contact)) return { status: 'booking_conflict' } as const;
       return { status: 'pending', requestId: previous.requestId } as const;
     }
+    if (state.call.slotChoice && state.call.slotChoice.id !== selection.slotId) return { status: 'selection_changed' } as const;
     if (previous?.status === 'complete' && sameSelection) {
       if ('appointment' in previous.result && !sameContact(previous.result.appointment)) return { status: 'booking_conflict' } as const;
       return previous.result;
     }
     const requestId = randomUUID();
     state.call.request = { ...selection, status: 'pending', requestId,
-      contact: { patientName, phoneLastFour } };
+      contact: { patientName, phoneLastFour, reasonForVisit } };
     return { status: 'pending', requestId } as const;
   });
   if (ack.status === 'pending') {
@@ -202,6 +216,7 @@ function lookupAppointment(state: ClinicState, lookup?: AppointmentLookup) {
   if (selectedAppointment(state)?.reference !== appointment.reference) {
     delete state.call.request;
     delete state.call.offer;
+    delete state.call.slotChoice;
   }
   showAppointment(state, appointment);
   return { status: 'found', appointment } as const;
@@ -213,12 +228,13 @@ function reschedule(state: ClinicState, reference: string, slotId: string, now: 
     return { status: 'booking_pending' } as const;
   }
   const appointment = selectedAppointment(state);
-  if (!appointment || appointment.reference !== reference.trim().toUpperCase() ||
+  if (!appointment || appointment.status === 'cancelled' || appointment.reference !== reference.trim().toUpperCase() ||
       Date.parse(appointment.startsAt) <= now.getTime()) return { status: 'not_found' } as const;
+  if (state.call.slotChoice && state.call.slotChoice.id !== slotId) return { status: 'selection_changed' } as const;
   if (appointment.id === slotId) return { status: 'rescheduled', appointment } as const;
   const offer = state.call.offer;
   const slot = offer?.options.find(option => option.id === slotId);
-  if (!offer || !slot || offer.previousSlotId !== appointment.id ||
+  if (!offer || offer.expires <= now.getTime() || !slot || offer.previousSlotId !== appointment.id ||
       offer.search.department !== appointment.department || offer.search.visitType !== appointment.visitType) {
     return { status: 'search_again' } as const;
   }
@@ -229,6 +245,7 @@ function reschedule(state: ClinicState, reference: string, slotId: string, now: 
   state.appointments[appointment.reference] = updated;
   showAppointment(state, updated, now.getTime());
   delete state.call.offer;
+  delete state.call.slotChoice;
   delete state.call.request;
   return { status: 'rescheduled', appointment: updated } as const;
 }
@@ -247,7 +264,7 @@ export function resetClinicIntake(session: string) {
       finishPending(state, new Date());
       return { status: 'booking_pending' } as const;
     }
-    state.call = {};
+    state.call = { rtm: state.call.rtm };
     return { status: 'ready' } as const;
   });
 }

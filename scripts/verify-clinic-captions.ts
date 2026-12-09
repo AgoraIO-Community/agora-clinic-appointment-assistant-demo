@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { TurnStatus, type TranscriptHelperItem, type UserTranscription, type AgentTranscription } from 'agora-agent-client-toolkit';
+import { latestClinicCaptionTurn } from '../components/clinic-caption-turn';
+type Item = TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>;
+const user: Item = { uid: '101', turn_id: 1, stream_id: 1, _time: 1, text: 'I would like', status: TurnStatus.END, metadata: { final: false } };
+assert.equal(latestClinicCaptionTurn([user], '100')?.partial, true, 'TEXT metadata overrides helper END');
+assert.equal(latestClinicCaptionTurn([{ ...user, metadata: { final: true } }], '100')?.partial, false);
+const agent: Item = { ...user, uid: '100', text: 'We have openings', metadata: { turn_status: TurnStatus.IN_PROGRESS } };
+assert.equal(latestClinicCaptionTurn([agent], '100')?.partial, true);
+assert.equal(latestClinicCaptionTurn([{ ...agent, metadata: { turn_status: TurnStatus.INTERRUPTED } }], '100')?.interrupted, true);
+assert.equal(latestClinicCaptionTurn([agent, user], '100')?.role, 'user', 'new user interruption supersedes older partial');
+assert.notEqual(latestClinicCaptionTurn([user], '100')?.id, latestClinicCaptionTurn([{ ...user, stream_id: 2 }], '100')?.id);
+assert.equal(latestClinicCaptionTurn([{ ...agent, metadata: null, status: TurnStatus.IN_PROGRESS }], '100')?.partial, true);
+assert.equal(latestClinicCaptionTurn([], '100'), null);
+console.log('Clinic caption metadata adaptation checks passed.');

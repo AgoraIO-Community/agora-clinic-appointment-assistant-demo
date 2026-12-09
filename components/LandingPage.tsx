@@ -11,11 +11,15 @@ import { ConversationWorkspace } from './ConversationWorkspace';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
-import { ConversationPanel, type ConversationPanelProps } from './agent-ui/conversation-panel';
+import { type ConversationPanelProps } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
-import { ClinicReceipt } from './ClinicReceipt';
+import { ClinicAppointmentWorkspace } from './ClinicAppointmentWorkspace';
 import { clinicRequest } from '@/lib/clinic-client';
-import { CLINIC_FRONT_DESK, type Appointment } from '@/lib/clinic-schedule';
+import { DEFAULT_AGENT_UID } from '@/lib/agora';
+import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
+import { ClinicVerification, type ClinicVerificationState } from './ClinicVerification';
+import { createClinicSnapshotSync } from './clinic-snapshot-sync';
+import { CLINIC_FRONT_DESK, type Appointment, type Slot, type SlotSearch } from '@/lib/clinic-schedule';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
@@ -72,13 +76,47 @@ const AgoraProvider = dynamic(
 
 const SESSION_LIMIT_MS = 10 * 60 * 1000;
 
+type ClinicConfig = {
+  provider: 'stub' | 'cal';
+  contactRequired: boolean;
+  bookingEnabled: boolean;
+  verificationMode: string;
+  rtmUpdates: boolean;
+};
+
+
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
   const [clinicSession, setClinicSession] = useState<string>();
   const [appointment, setAppointment] = useState<Appointment>();
   const [checkingBooking, setCheckingBooking] = useState(false);
   const [showFrontDesk, setShowFrontDesk] = useState(false);
-  const [appointmentShownAt, setAppointmentShownAt] = useState<number>();
+  const [clinicConfig, setClinicConfig] = useState<ClinicConfig>();
+  const [clinicConfigError, setClinicConfigError] = useState(false);
+  const [contact, setContact] = useState<ClinicContact>({ patientName: '', email: '' });
+  const [contactError, setContactError] = useState('');
+  const [options, setOptions] = useState<Slot[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<Slot>();
+  const [search, setSearch] = useState<SlotSearch>();
+  const [offerExpired, setOfferExpired] = useState(false);
+  const [offerTruncated, setOfferTruncated] = useState(false);
+  const [offerExpiresAt, setOfferExpiresAt] = useState<number | null>(null);
+  const [availabilityPending, setAvailabilityPending] = useState(false);
+  const [choicePending, setChoicePending] = useState(false);
+  const [choiceError, setChoiceError] = useState('');
+  const [retryIntent, setRetryIntent] = useState<string>();
+  const activeClinicSession = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    activeClinicSession.current = showConversation ? clinicSession : undefined;
+    return () => { activeClinicSession.current = undefined; };
+  }, [showConversation, clinicSession]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [verification, setVerification] = useState<ClinicVerificationState>();
+  const [receiptError, setReceiptError] = useState(false);
+  const [refreshingReceipt, setRefreshingReceipt] = useState(false);
+  const [receiptRequest, setReceiptRequest] = useState(0);
+  const [rtmUpdates, setRtmUpdates] = useState(false);
+  const refreshReceipt = useCallback(() => setReceiptRequest(value => value + 1), []);
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -112,44 +150,92 @@ export default function LandingPage() {
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
 
+  const loadClinicConfig = useCallback(async (signal?: AbortSignal) => {
+    setClinicConfigError(false);
+    try {
+      const response = await fetch('/api/clinic/config', { signal, cache: 'no-store' });
+      if (!response.ok) throw new Error('Clinic configuration unavailable');
+      const result = await response.json() as ClinicConfig;
+      if (result.provider !== 'stub' && result.provider !== 'cal') throw new Error('Invalid clinic configuration');
+      if (!signal?.aborted) setClinicConfig(result);
+    } catch {
+      if (!signal?.aborted) setClinicConfigError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadClinicConfig(controller.signal);
+    return () => controller.abort();
+  }, [loadClinicConfig]);
+
   useEffect(() => {
     if (!showConversation || !clinicSession) return;
-    const controller = new AbortController();
-    let pending = false;
-    async function checkReceipt() {
-      if (pending) return;
-      pending = true;
-      try {
-        const result = await clinicRequest<{ appointment: Appointment | null; shownAt?: number; checking: boolean; frontDesk: boolean }>(
-          { action: 'receipt' }, clinicSession, controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        const next = result.appointment ?? undefined;
-        setAppointment(current => current?.reference === next?.reference && current?.id === next?.id ? current : next);
-        setAppointmentShownAt(result.shownAt);
+    const sync = createClinicSnapshotSync({
+      session: clinicSession, channel: agoraData?.channel, rtmClient,
+      onSnapshot: result => {
+        setAppointment(result.appointment ?? undefined);
+        setSelectedSlot(result.selectedSlot ?? undefined);
+        setSearch(result.search ?? undefined);
+        setOfferExpired(!!result.offerExpired);
+        setOfferTruncated(!!result.offerTruncated);
+        setOfferExpiresAt(result.offerExpiresAt ?? null);
+        setAvailabilityPending(!!result.availabilityPending);
         setCheckingBooking(result.checking);
         setShowFrontDesk(result.frontDesk);
-      } catch {
-        // A later poll can recover a temporary failure.
-      } finally {
-        pending = false;
-      }
-    }
-    void checkReceipt();
-    const timer = window.setInterval(checkReceipt, 1500);
+        setOptions(result.options ?? []);
+        setAppointments(result.appointments ?? []);
+        setVerification(result.verification);
+      },
+      onError: setReceiptError,
+      onLoading: setRefreshingReceipt,
+    });
+    const onVisible = () => { if (document.visibilityState === 'visible') sync.refresh(); };
+    window.addEventListener('focus', sync.refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    sync.refresh();
     return () => {
-      window.clearInterval(timer);
-      controller.abort();
+      sync.dispose();
+      window.removeEventListener('focus', sync.refresh);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [showConversation, clinicSession]);
+  }, [showConversation, clinicSession, rtmClient, agoraData?.channel, receiptRequest]);
+
+  useEffect(() => {
+    if (!showConversation || !offerExpiresAt) return;
+    const timer = window.setTimeout(() => {
+      setOptions([]);
+      setSelectedSlot(undefined);
+      setOfferExpired(true);
+    }, Math.max(0, offerExpiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [showConversation, offerExpiresAt]);
 
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
+    if (!clinicConfig || clinicConfigError) return;
+    if (clinicConfig.contactRequired && (!contact.patientName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()))) {
+      setContactError('Enter a sample patient name and a valid email before starting.');
+      return;
+    }
+    setContactError('');
     setClinicSession(undefined);
     setAppointment(undefined);
     setCheckingBooking(false);
     setShowFrontDesk(false);
-    setAppointmentShownAt(undefined);
+    setSelectedSlot(undefined);
+    setSearch(undefined);
+    setOfferExpired(false);
+    setOfferTruncated(false);
+    setOfferExpiresAt(null);
+    setAvailabilityPending(false);
+    setChoiceError('');
+    setRetryIntent(undefined);
+    setChoicePending(false);
+    setOptions([]);
+    setAppointments([]);
+    setVerification(undefined);
+    setReceiptError(false);
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -181,6 +267,7 @@ export default function LandingPage() {
           body: JSON.stringify({
             requester_id: responseData.uid,
             channel_name: responseData.channel,
+            ...(clinicConfig.contactRequired ? { clinicContact: { patientName: contact.patientName.trim(), email: contact.email.trim() } } : {}),
           } as ClientStartRequest),
         })
           .then(async (res) => {
@@ -213,6 +300,7 @@ export default function LandingPage() {
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
       if (agentData?.bookingEnabled) setClinicSession(agentData.clinicSession);
+      setRtmUpdates(agentData?.rtmUpdates === true);
       setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
       setShowConversation(true);
     } catch (err) {
@@ -323,28 +411,80 @@ export default function LandingPage() {
     };
   }, [showConversation, agoraData, handleEndConversation]);
 
-  const anchor = appointment && ui.inspection.messages.find((message) =>
-    message.role === 'agent' && !message.streaming && (message.createdAt ?? 0) >= (appointmentShownAt ?? appointment.bookedAt) - 1000,
-  );
-  const receipt = appointment || checkingBooking || showFrontDesk ? {
-    afterMessageId: anchor ? anchor.id : '',
+  const sendClinicIntent = async (message: string, expectedSession: string) => {
+    const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
+    if (activeClinicSession.current !== expectedSession) throw new Error('The call has ended.');
+    await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
+      messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.APPEND,
+      responseInterruptable: true, text: message,
+    });
+  };
+
+  const sendIntent = async (message: string) => {
+    if (choicePending || !showConversation || !clinicSession) return;
+    const expectedSession = clinicSession;
+    setChoicePending(true);
+    setChoiceError('');
+    try { await sendClinicIntent(message, expectedSession); if (activeClinicSession.current === expectedSession) setRetryIntent(undefined); }
+    catch { if (activeClinicSession.current === expectedSession) { setRetryIntent(message); setChoiceError('The receptionist did not receive your request. Retry, or say your preference aloud.'); } }
+    finally { if (activeClinicSession.current === expectedSession) setChoicePending(false); }
+  };
+
+  const selectOpening = async (slot: Slot) => {
+    if (!clinicSession || choicePending || !showConversation) return;
+    const expectedSession = clinicSession;
+    setChoicePending(true);
+    setChoiceError('');
+    setRetryIntent(undefined);
+    try {
+      const result = await clinicRequest<{ status: string; selectedSlot?: Slot; agentMessage?: string }>({ action: 'select_slot', slotId: slot.id }, clinicSession);
+      if (activeClinicSession.current !== expectedSession) return;
+      if (result.status !== 'selected' || !result.selectedSlot || !result.agentMessage) {
+        setChoiceError('That opening is no longer available to select. Ask the receptionist to check again.');
+        refreshReceipt();
+        return;
+      }
+      // The snapshot owns display state; a delayed click response must not replace a newer voice selection.
+      refreshReceipt();
+      try { await sendClinicIntent(result.agentMessage, expectedSession); }
+      catch { if (activeClinicSession.current === expectedSession) { setRetryIntent(result.agentMessage); setChoiceError('Your time is selected, but the receptionist did not receive it. Retry, or say the time aloud. Nothing has been booked.'); } }
+    } catch { if (activeClinicSession.current === expectedSession) setChoiceError('Could not select that time. Please try again. Nothing has been booked.'); }
+    finally { if (activeClinicSession.current === expectedSession) setChoicePending(false); }
+  };
+
+  const receipt = {
+    afterMessageId: '',
     content: <>
-      {checkingBooking ? <p className="clinic-card" role="status">Confirming your appointment…</p> : null}
-      {appointment ? <ClinicReceipt key={appointment.reference + ':' + appointment.id} appointment={appointment} /> : null}
-      {showFrontDesk ? (
-        <section className="clinic-card" aria-label="Clinic front desk">
-          <h3>Clinic front desk</h3>
-          <p>{CLINIC_FRONT_DESK.phone} (sample number)</p>
-          <p>{CLINIC_FRONT_DESK.hours}</p>
-        </section>
-      ) : null}
+      <ClinicAppointmentWorkspace provider={clinicConfig?.provider} active={showConversation && !!clinicSession} options={options} selectedSlot={selectedSlot}
+        appointment={appointment} appointments={verification?.status === 'verified' ? appointments : []} search={search} offerExpired={offerExpired} offerTruncated={offerTruncated} availabilityPending={availabilityPending}
+        patientName={contact.patientName} checking={checkingBooking} pending={choicePending || availabilityPending}
+        onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
+        error={choiceError ? <>{choiceError}{retryIntent ? <Button size="sm" variant="outline" disabled={choicePending} onClick={() => void sendIntent(retryIntent)}>Retry request</Button> : null}</> : undefined}
+        verification={showConversation && clinicSession && clinicConfig?.provider === 'cal' ? <ClinicVerification session={clinicSession} verification={verification}
+          available={clinicConfig.verificationMode !== 'unavailable'} onVerified={refreshReceipt} /> : undefined}
+        sync={showConversation && clinicSession ? <>
+          <div className="clinic-sync"><span>{rtmUpdates ? 'Appointment view' : 'Manual refresh available'}</span>
+          <Button size="sm" variant="ghost" disabled={refreshingReceipt} onClick={refreshReceipt}>{refreshingReceipt ? 'Refreshing…' : 'Refresh'}</Button></div>
+          {receiptError ? <p role="alert">Could not refresh the appointment view. It may be out of date. Please try again.</p> : null}
+        </> : undefined} />
+      {showFrontDesk ? <section className="clinic-card" aria-label="Clinic front desk"><h3>Clinic front desk</h3><p>{CLINIC_FRONT_DESK.phone} (sample number)</p><p>{CLINIC_FRONT_DESK.hours}</p></section> : null}
     </>,
-  } : undefined;
+  };
 
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={!clinicConfig || clinicConfigError} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
       receipt={receipt}
+      bookingSetup={<>
+        {clinicConfigError ? <div className="clinic-mode" role="alert">Could not load appointment settings. <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button></div>
+          : !clinicConfig ? <p className="clinic-mode" role="status">Loading appointment settings…</p>
+            : clinicConfig.provider === 'cal' ? <>
+                <ClinicContactFields contact={contact} onChange={next => { setContact(next); setContactError(''); }} disabled={isLoading} />
+                {contactError ? <p className="clinic-mode" role="alert">{contactError}</p> : null}
+              </>
+              : <p className="clinic-mode">Practice with a fictional clinic schedule. No real calendar bookings or emails are sent.</p>}
+        {clinicConfig && !clinicConfig.bookingEnabled ? <p className="clinic-mode">Voice booking tools are unavailable in this setup. You can still ask general clinic questions.</p> : null}
+      </>}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
@@ -378,7 +518,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -390,6 +530,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onBuildOpenChange: (open: boolean) => void;
   onCloseBuildAutoFocus: (event: Event) => void;
   receipt?: ConversationPanelProps['agentRun'];
+  bookingSetup?: ReactNode;
   children: ReactNode;
   business?: ReactNode;
   endedByTimeout?: boolean;
@@ -429,15 +570,16 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
                 )}
               </div>
             </div>
-            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" agentRun={receipt} />
+            {receipt?.content}
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
+            {bookingSetup}
             <PostCallFeedback />
           </section>
         ) : (
-          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
+          <div className="clinic-entry-layout"><QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} bookingSetup={bookingSetup} /></div>
         )}
       </ConversationWorkspace>
       {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}

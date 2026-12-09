@@ -1,3 +1,4 @@
+process.env.CLINIC_BOOKING_PROVIDER = 'stub';
 import { getConversationContext } from '../lib/prompt-context';
 import assert from 'node:assert/strict';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';

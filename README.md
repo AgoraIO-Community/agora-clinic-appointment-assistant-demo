@@ -23,9 +23,12 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 
 - **Clinic information:** ask about configured hours, location, specialties, and access.
 - **Book a demo visit:** confirm the visit type, choose an available time, and confirm your selection.
+- **Visit details for the provider:** optionally give a brief reason for the appointment. The agent reads it back, and the server saves the visit type and reason in Cal.com booking notes and shows the reason on the receipt.
 - **Visit preparation:** ask what information and questions to prepare for the actual clinic.
-- **Appointment summary:** add the confirmed visit to Google Calendar or skip to see the summary in the conversation.
-- **Voice and transcript:** follow reception questions and answers in audio and text.
+- **Appointment lifecycle:** book, check, reschedule and cancel through server tools. Keep the default simulated schedule or connect a Cal.com demo calendar.
+- **Private returning visits:** in Cal.com mode, verify your booking email with a short code to find your appointments without remembering a reference.
+- **Appointment summary:** see server-confirmed status and available times in the conversation. The stub also offers an optional Google Calendar link.
+- **Appointment workspace and captions:** compare openings and tentative versus confirmed details while reading the current speaking turn. Full history stays in Inspector.
 - **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
@@ -90,6 +93,32 @@ Open [http://localhost:3000](http://localhost:3000), choose **Talk to clinic rec
 
 Each session ends automatically after 10 minutes; choose Start again to continue.
 
+### Optional Cal.com calendar
+
+The default `stub` provider needs no calendar account. For a real demo calendar, use your own [Cal.com individual account](https://cal.com/pricing), connected to Google Calendar or Outlook. The free individual plan is suitable for one calendar owner; team scheduling has separate plan requirements.
+
+1. Create a dedicated demo calendar and a **30-minute, single-attendee event type** with a fictional clinic location and an **America/New_York** availability schedule. This recipe uses one event type for one clinician; Adult care/Pediatrics and visit types are intake labels, not separate live calendars.
+2. Set that event type's booking destination and conflict-check calendar to the demo calendar. Keep it separate from personal or work appointments.
+   Keep the default booking field with slug `notes` enabled. The server sends a readable visit summary through `bookingFieldsResponses.notes`; structured metadata also preserves the receipt's intake labels. The optional reason is caller-supplied, limited to 240 characters, and retained when rescheduling. Use fictional examples rather than medical histories or full transcripts.
+3. Create a server-only API key following [Cal.com's authentication guide](https://cal.com/docs/api-reference/v2/introduction), and obtain the event-type ID. Add these values to gitignored `.env.local`:
+
+```dotenv
+CLINIC_BOOKING_PROVIDER=cal
+CAL_API_KEY=your_private_cal_api_key
+CAL_EVENT_TYPE_ID=your_event_type_id
+CLINIC_TOOL_BASE_URL=https://your-public-demo-origin.example
+```
+
+The HTTPS origin must reach this app's `/api/clinic` route so Agora can execute its tools. A localhost browser alone does not make that callback reachable. Hosted multi-instance deployments also need `REDIS_URL` for shared sessions and verification limits. Never put provider keys in `NEXT_PUBLIC_*` variables.
+
+For local testing, run `pnpm run dev` on port 3000 and, in a second terminal with ngrok authenticated, run `ngrok http 3000`. Set `CLINIC_TOOL_BASE_URL` in `.env.local` to the HTTPS origin ngrok reports, for example `https://your-demo.ngrok-free.app` (omit `/api/clinic`; the tool builder appends it). Restart the app and start a new call after changing this value: existing agents retain the callback registered at startup. Keep ngrok running during the call. The callback uses a signed per-call bearer token; do not put credentials in the URL. HTTPS validation alone does not prove public reachability.
+
+Tools are defined in `lib/agent-tools.ts` and passed to Agora in the agent start configuration with `enable_tools`. Agora executes their HTTP bindings against this app. The active LLM is the configured OpenAI provider; this recipe does not host a custom LLM proxy or a `/chat/completions` tool loop.
+
+For server-pushed UI notifications, configure server-only `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` (Agora REST credentials, different from the App Certificate). Without them, the UI labels the manual **Refresh appointment** fallback. With RTM configured, committed tool actions send a notification and the browser fetches its authenticated snapshot; refresh and reconnect recover missed notifications.
+
+Enter a sample name and an email you control before starting. Cal.com mode creates real calendar events and may send booking emails. Returning callers request Cal.com's native email code, enter it in the browser, then ask the agent to find, reschedule or cancel their appointments. Codes never enter model context. Returning lookup covers upcoming and pending appointments, not full past/cancelled history. Only the verified email and configured event type are eligible; a name, email or reference alone cannot unlock another caller's booking. The code may repeat within Cal.com's verification window: if it was already used in another call, continue in the original call or wait 15 minutes before trying again. Email verification proves access to the booking contact, not legal or patient identity. If the caller cannot access that email, use the front-desk fallback; do not bypass verification.
+
 <a id="deployment"></a>
 
 ### Deploy to Vercel
@@ -106,8 +135,8 @@ The maintained Community demo uses GitHub Actions for production deployment afte
 
 1. **Start a conversation:** Choose **Talk to clinic reception** and allow microphone access.
 2. **Explain your request:** Ask about clinic services or describe a routine visit preference.
-3. **Plan the visit:** Discuss preparation and questions for the clinic.
-4. **Take a recap:** Ask for a summary of the request to confirm with clinic staff.
+3. **Choose and confirm:** The agent calls availability and booking tools; the server validates the request and executes the configured provider.
+4. **Review or change:** The model receives the structured result and the UI shows the same appointment state. For an existing Cal.com appointment, verify your email before asking to retrieve, reschedule or cancel it.
 
 ### Architecture
 
@@ -119,9 +148,15 @@ flowchart TB
   Server -->|RTC and RTM tokens| Browser
   Server -->|Start and stop| Agent
   Reference[Bundled scenario reference] -->|Prompt context| Server
+  Agent -->|Explicit appointment tool call| Server
+  Server -->|Validated operation| Calendar[Stub or Cal.com API]
+  Calendar -->|Structured result| Server
+  Server -->|Tool result| Agent
+  Server -->|RTM change notification| Browser
+  Browser -->|Authenticated snapshot| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API provides the fixed demo schedule and uses server-side REDIS_URL on Vercel to share bookings across instances. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. The clinic API executes the simulated schedule or the optional Cal.com provider. Server-side REDIS_URL shares call state and verification limits across hosted instances. Set CLINIC_TOOL_BASE_URL to this app's public HTTPS origin for voice booking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
@@ -129,7 +164,7 @@ Next.js issues browser tokens and supplies the scenario instructions when starti
 
 ### Do I need to connect a clinic system to try this demo?
 
-No. The demo includes example clinic information for the reception conversation.
+No. The default provider includes fictional clinic information and a simulated booking service. Cal.com is an optional adapter; no EHR or clinic system is required.
 
 ### What can I ask the assistant?
 
@@ -137,7 +172,7 @@ Ask about clinic services, visit preparation, or how to describe your appointmen
 
 ### Why do I still need to contact the clinic?
 
-The assistant can book a fictional visit and change its time. In a later call, give the sample patient name and original appointment date and time. If needed, use the booking reference and sample last name. The card shows the current time and an optional Google Calendar link. Contact the clinic front desk for actual visits or cancellations.
+The clinic is fictional and provides no medical care. The agent can book, check, reschedule and cancel demo appointments. In Cal.com mode, verify the booking email to retrieve an existing appointment without a reference. The legacy name/date/reference lookup remains limited to the fictional stub; it is not real identity verification. Contact a real clinic directly for medical care.
 
 ### Can I ask it about symptoms?
 
@@ -155,7 +190,7 @@ Yes. Open Inspector and select **Export session evidence** to download the curre
 
 ### How do I make this demo more realistic?
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
+Configure the optional Cal.com provider above, or replace its server adapter with your scheduling service. Keep verified ownership checks and structured tool results. Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
 
 ### How do I adapt this demo to my own use case?
 
@@ -170,3 +205,9 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 - **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+
+## Appointment workspace and captions
+
+The main view shows server-returned days and openings, a tentative selection, and the confirmed appointment with visit details. Choosing a time only selects a current server-validated offer; the agent still reads back the details and asks for confirmation before booking. Captions show the current speaker’s turn and disappear shortly after it ends. Longer turns follow new text unless you scroll back; **Follow current turn** resumes following. Full history remains in Inspector. The agent summarizes actual availability windows and offers examples instead of reading the whole grid.
+
+The compact single column keeps the state-driven voice visualizer visible. Switch between week and month, choose a day, then browse six times per page. Dots mean returned openings; unqueried dates request a fresh search. Selection review and confirmed receipt replace the calendar instead of stacking extra cards. Captions identify **You** and **AI receptionist** with a label, icon and separate accent. Extra appointment and verification details expand on demand; small screens and enlarged text can scroll.

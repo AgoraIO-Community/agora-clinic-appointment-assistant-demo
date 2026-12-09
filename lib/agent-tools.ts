@@ -1,5 +1,6 @@
 import type { LlmTool } from 'agora-agents';
 import { CLINIC_DEPARTMENTS, VISIT_TYPES } from './clinic-schedule';
+import { clinicProvider } from './cal-provider';
 
 export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] {
   if (!baseUrl || !session) return [];
@@ -22,7 +23,11 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
 
   const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
   const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
-  return [
+  const tools = [
+    tool('select_slot', 'select_clinic_opening', 'Select an opening from the current availability after the caller chooses by voice. This does not reserve or book it. Read back and get explicit confirmation before booking or moving an appointment.', {
+      slotId: { type: 'string', description: 'Exact slot ID returned by the latest search' },
+    }),
+    tool('selected_slot', 'show_selected_clinic_opening', 'Read the current server-validated opening selected on screen or by voice. Use after a screen selection message, or selection_changed, before reading back the details and asking for booking confirmation. This does not book or reserve.', {}),
     // An explicit "any" has the same meaning as omission. Only bind the two required fields.
     tool('search', 'search_earliest_clinic_openings', 'Find the first available openings when the caller has no scheduling preferences.', {
       department, visitType, period: { type: 'string', enum: ['any'] },
@@ -50,7 +55,8 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
       phone: { type: 'string', description: 'Optional sample callback number in local or international format. Pass an empty string if the caller skips it.' },
-      confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation' },
+      reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
+      confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation of the time, visit type and optional reason' },
     }),
     tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
@@ -96,5 +102,21 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     tool('front_desk', 'verify_demo_front_desk', 'Verify the sample record before discussing an existing appointment. Never collect real identifiers.', {
       demoRecord: { type: 'string' }, lastName: { type: 'string' },
     }),
+    tool('cancel', 'cancel_clinic_appointment', 'Cancel the selected appointment only after reading back the time and receiving explicit caller agreement.', {
+      input: { type: 'object', properties: {
+        reference: { type: 'string', description: 'Reference returned by the current or verified appointment tool; never ask the caller to memorize it' },
+        confirmed: { type: 'boolean', description: 'True only after explicit cancellation confirmation' },
+      }, required: ['reference', 'confirmed'], additionalProperties: false },
+    }),
+    tool('request_verification', 'request_appointment_verification', 'Send a short email verification code to the contact entered before this call. Ask the caller to enter it privately on screen; never ask them to speak the code.', {}),
+    tool('find_my_appointments', 'find_my_clinic_appointments', 'After email verification, find only this caller’s upcoming appointments. No name, email or confirmation code argument is accepted. If verification is required, request it.', {}),
+    tool('select_appointment', 'select_my_clinic_appointment', 'Select one of the appointments returned by verified lookup, using the reference internally. The caller can choose by date and time.', {
+      reference: { type: 'string', description: 'Reference from the verified appointment list' },
+    }),
   ];
+  const cal = clinicProvider() === 'cal';
+  const unsupported = cal
+    ? ['lookup_clinic_appointment', 'lookup_clinic_appointment_by_time', 'verify_demo_front_desk']
+    : ['request_appointment_verification', 'find_my_clinic_appointments', 'select_my_clinic_appointment'];
+  return tools.filter(item => !unsupported.includes(item.function.name));
 }

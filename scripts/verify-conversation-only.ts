@@ -1,3 +1,4 @@
+process.env.CLINIC_BOOKING_PROVIDER = 'stub';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Agent } from 'agora-agents';
@@ -60,10 +61,11 @@ async function main() {
     assert.equal(actual.advancedFeatures?.enable_tools, true);
     const tools = actual.llm?.tools ?? [];
     assert.deepEqual(tools.map((tool) => tool.function.name), [
+      'select_clinic_opening', 'show_selected_clinic_opening',
       'search_earliest_clinic_openings', 'search_dated_clinic_openings', 'search_clinic_schedule',
       'book_clinic_appointment', 'check_clinic_booking',
       'show_current_clinic_appointment', 'lookup_clinic_appointment_by_time', 'lookup_clinic_appointment', 'reschedule_clinic_appointment', 'reset_clinic_intake',
-      'show_clinic_front_desk', 'verify_demo_front_desk',
+      'show_clinic_front_desk', 'verify_demo_front_desk', 'cancel_clinic_appointment',
     ]);
     for (const tool of tools) {
       assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');

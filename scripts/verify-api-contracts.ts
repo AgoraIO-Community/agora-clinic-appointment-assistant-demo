@@ -1,3 +1,4 @@
+process.env.CLINIC_BOOKING_PROVIDER = 'stub';
 import { strict as assertStrict } from 'node:assert';
 import { operationShortCode } from '../lib/cli-channel-code.mjs';
 import fs from 'node:fs/promises';

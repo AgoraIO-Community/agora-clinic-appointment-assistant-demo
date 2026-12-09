@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { Alert, AlertDescription } from './ui/alert';
 import { UseCaseRequestLink } from './DemoFeedback';
 import type { ScenarioPresentation } from '@/lib/presentation';
+import type { ReactNode } from 'react';
 
 const featureIcons = { stethoscope: Stethoscope, calendarCheck: CalendarCheck, triangleAlert: TriangleAlert } as const;
 
@@ -54,6 +55,7 @@ export function QuickstartPreCallCard({
   onStart,
   onBuild,
   onRequestUseCase,
+  bookingSetup,
 }: {
   scenario: ScenarioPresentation;
   isLoading: boolean;
@@ -62,12 +64,14 @@ export function QuickstartPreCallCard({
   onStart: () => void;
   onRequestUseCase: () => void;
   onBuild: React.MouseEventHandler<HTMLButtonElement>;
+  bookingSetup?: ReactNode;
 }) {
   return (
     <section className="demo-welcome">
       <h2>{scenario.name}</h2>
       <p className="demo-lead">{scenario.summary}</p>
       <ScenarioFeatures scenario={scenario} />
+      {bookingSetup}
       <div className="demo-welcome-actions">
         <Button
           size="lg"

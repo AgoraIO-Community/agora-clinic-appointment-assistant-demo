@@ -36,7 +36,7 @@ export function ConversationWorkspace({
   return (
     <main
       id="main-content"
-      className={`demo-workspace ${ready ? 'demo-workspace-ready' : 'demo-workspace-session'}`}
+      className={`demo-workspace clinic-workspace-shell ${ready ? 'demo-workspace-ready' : 'demo-workspace-session'}`}
     >
       <div className="demo-main-content">{children}</div>
       <aside className="demo-sidebar" aria-label={`${scenario.name} activity`}>

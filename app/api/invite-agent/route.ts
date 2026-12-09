@@ -13,7 +13,10 @@ import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
-import { createClinicSession } from '@/lib/clinic-booking';
+import { createClinicSession, getClinicSession } from '@/lib/clinic-booking';
+import { clinicProvider, calConfig } from '@/lib/cal-provider';
+import { setClinicIdentityContact } from '@/lib/clinic-identity';
+import { bindClinicChannel, clinicRtmEnabled } from '@/lib/clinic-events';
 
 // agentUid identifies the AI in the RTC channel and shares its default with the client.
 const agentUid = String(DEFAULT_AGENT_UID);
@@ -49,8 +52,30 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
+    const provider = clinicProvider();
+    if (provider === 'cal') {
+      calConfig();
+      const contact = body.clinicContact;
+      if (!contact || typeof contact.patientName !== 'string' || typeof contact.email !== 'string' ||
+          !/\p{L}/u.test(contact.patientName) || contact.patientName.length > 100 || /[\r\n]/.test(contact.patientName) ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || contact.email.length > 254) {
+        return NextResponse.json({ error: 'Enter your demo patient name and contact email before starting.' }, { status: 400 });
+      }
+    }
     const clinicSession = createClinicSession();
-    const scenarioTools = getScenarioTools(process.env.CLINIC_TOOL_BASE_URL, clinicSession);
+    const clinicSessionId = getClinicSession(clinicSession)!;
+    let scenarioTools = getScenarioTools(process.env.CLINIC_TOOL_BASE_URL, clinicSession);
+    let bookingUnavailableReason: string | undefined;
+    if (scenarioTools.length) {
+      try {
+        await bindClinicChannel(clinicSessionId, channel_name);
+        if (body.clinicContact) await setClinicIdentityContact(clinicSessionId, body.clinicContact);
+      } catch {
+        // Preserve general voice assistance when the optional booking store is unavailable.
+        scenarioTools = [];
+        bookingUnavailableReason = 'The appointment service is unavailable. General clinic questions are still available.';
+      }
+    }
     const bookingEnabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
@@ -69,7 +94,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id, bookingEnabled),
+      instructions: getScenarioPrompt(scenario.id, bookingEnabled, provider, body.clinicContact?.patientName),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: MAX_CONVERSATION_HISTORY,
@@ -177,6 +202,9 @@ export async function POST(request: NextRequest) {
       state: 'RUNNING',
       clinicSession,
       bookingEnabled,
+      clinicProvider: provider,
+      rtmUpdates: bookingEnabled && clinicRtmEnabled(),
+      bookingUnavailableReason,
     } as AgentResponse);
   } catch (error) {
     console.error('Error starting conversation:', error);

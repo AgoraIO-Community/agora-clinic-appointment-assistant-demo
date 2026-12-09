@@ -2,7 +2,7 @@
 
 // Adapted from shczhen/agent-ui ui/agent/voice-dock.tsx (revision 87f2dd6).
 import type { MouseEventHandler, ReactNode } from 'react';
-import { MessageSquareText, Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Captions, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { Button, Surface, cn } from '@/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { VoiceState } from '@/components/status';
@@ -48,7 +48,7 @@ export function VoiceDock({
   const micEnabled = microphoneState === 'on';
   const micReady = micEnabled || microphoneState === 'muted';
   const micLabel = micReady ? (micEnabled ? 'Mute microphone' : 'Unmute microphone') : 'Microphone';
-  const transcriptLabel = conversationOpen ? 'Hide conversation' : 'Show conversation';
+  const transcriptLabel = conversationOpen ? 'Hide captions' : 'Show captions';
   return (
     <Surface
       role="panel"
@@ -95,7 +95,7 @@ export function VoiceDock({
               aria-expanded={conversationOpen}
               onClick={onToggleConversation}
             >
-              <MessageSquareText aria-hidden="true" />
+              <Captions aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{transcriptLabel}</TooltipContent>

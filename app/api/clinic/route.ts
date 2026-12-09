@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findClinicSlots, getClinicBookingStatus, getClinicReceipt, getClinicSession, lookupClinicAppointment, rescheduleClinicAppointment, resetClinicIntake, showClinicFrontDesk, submitClinicBooking, validClinicDepartment, validVisitType } from '@/lib/clinic-booking';
 import { CLINIC_FRONT_DESK } from '@/lib/clinic-schedule';
+import { clinicProvider } from '@/lib/cal-provider';
+import { calClinicAction, getCalReceipt } from '@/lib/clinic-cal';
+import { getClinicVerificationSummary, handleClinicIdentityAction } from '@/lib/clinic-identity';
+import { notifyClinicChange } from '@/lib/clinic-events';
+import { normalizeVisitReason } from '@/lib/clinic-intake';
+import { withClinicState } from '@/lib/clinic-store';
+import { getClinicWorkspace, selectClinicOpening } from '@/lib/clinic-workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +18,49 @@ function response(payload: unknown, status = 200) {
   return NextResponse.json(payload, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function POST(request: NextRequest) {
+async function handle(request: NextRequest) {
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== 'object') return response({ error: 'Invalid request.' }, 400);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return response({ error: 'Invalid request.' }, 400);
   const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
   if (!session) return response({ error: 'The session has expired.' }, 401);
-  if (body.action === 'receipt') return response(await getClinicReceipt(session));
+  const provider = clinicProvider();
+  if (body.action === 'receipt') {
+    const receipt = provider === 'cal' ? await getCalReceipt(session) : await getClinicReceipt(session);
+    return response({ ...receipt, ...await getClinicWorkspace(session), provider, verification: await getClinicVerificationSummary(session) });
+  }
+  if (body.action === 'select_slot' || body.action === 'selected_slot') {
+    if (body.action === 'select_slot' && typeof body.slotId !== 'string') return response({ status: 'invalid_request' }, 400);
+    const result = await selectClinicOpening(session, body.action === 'select_slot' ? body.slotId : undefined);
+    await notifyClinicChange(session);
+    return response(result);
+  }
+  if (body.action === 'request_verification') {
+    const result = await handleClinicIdentityAction(session, 'request');
+    await notifyClinicChange(session);
+    return response(result);
+  }
+  if (provider === 'cal' && !['front_desk', 'front_desk_contact'].includes(body.action)) {
+    const result = await calClinicAction(session, body);
+    const uiNotified = await notifyClinicChange(session);
+    return response({ ...result, uiNotified });
+  }
+  if (body.action === 'find_my_appointments') return response({ status: 'verification_unavailable', message: 'Verified email lookup is available with the Cal.com provider.' });
+  if (body.action === 'cancel') {
+    const input = body.input;
+    if (input?.confirmed !== true || typeof input.reference !== 'string') return response({ status: 'confirmation_required' });
+    const result = await withClinicState(session, state => {
+      const selected = state.call.selected?.reference;
+      const appointment = selected ? state.appointments[selected] : undefined;
+      if (!appointment || appointment.reference !== input.reference) return { status: 'not_found' };
+      appointment.status = 'cancelled';
+      delete state.call.offer;
+      delete state.call.slotChoice;
+      delete state.call.request;
+      return { status: 'cancelled', appointment };
+    });
+    await notifyClinicChange(session);
+    return response(result);
+  }
   if (body.action === 'current_appointment') return response(await lookupClinicAppointment(session));
   if (body.action === 'lookup_appointment_by_time') {
     const { patientName, date: originalDate, time: originalTime } = body.input ?? {};
@@ -83,7 +127,9 @@ export async function POST(request: NextRequest) {
       return response({ error: 'Check the phone number or leave it blank.' }, 400);
     }
     const phone = digits ? (trimmedPhone.startsWith('+') ? '+' : '') + digits : undefined;
-    const result = await submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone });
+    const reasonForVisit = normalizeVisitReason(body.reasonForVisit);
+    if (reasonForVisit === null) return response({ error: 'Use a short reason for the visit, up to 240 characters, or leave it blank.' }, 400);
+    const result = await submitClinicBooking(session, { department, visitType, slotId: body.slotId }, { patientName, phone, reasonForVisit });
     if (result.status === 'booking_conflict') {
       return response({ ...result, error: 'Another booking was already submitted. Review the current appointment before changing the request.' }, 409);
     }
@@ -99,4 +145,19 @@ export async function POST(request: NextRequest) {
     return response({ error: 'Use a valid date and time preference.' }, 400);
   }
   return response(await findClinicSlots(session, { department, visitType, date: day, period, preferredTime, avoidTimes }));
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const copy = request.clone();
+    const result = await handle(request);
+    const input = await copy.json().catch(() => null);
+    if (clinicProvider() === 'stub' && !['receipt', 'select_slot', 'selected_slot'].includes(input?.action)) {
+      const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+      if (session && result.ok) await notifyClinicChange(session);
+    }
+    return result;
+  } catch {
+    return response({ status: 'service_unavailable', error: 'The clinic service is unavailable. Please try again.' }, 503);
+  }
 }

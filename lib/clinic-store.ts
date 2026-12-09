@@ -4,9 +4,9 @@ import type { Appointment, Slot, SlotResults, SlotSearch } from './clinic-schedu
 export type BookingSelection = Pick<SlotSearch, 'department' | 'visitType'> & { slotId: string };
 export type BookingResult =
   | { status: 'booked' | 'already_booked'; appointment: Appointment }
-  | { status: 'search_again' }
+  | { status: 'search_again' | 'booking_conflict' | 'selection_changed' }
   | ({ status: 'slot_taken' } & SlotResults);
-export type BookingContact = { patientName: string; phoneLastFour?: string };
+export type BookingContact = { patientName: string; phoneLastFour?: string; reasonForVisit?: string };
 type BookingRequest = BookingSelection & (
   | { status: 'pending'; requestId: string; contact: BookingContact }
   | { status: 'complete'; result: BookingResult }
@@ -14,7 +14,14 @@ type BookingRequest = BookingSelection & (
 
 export interface ClinicState {
   call: {
-    offer?: { search: SlotSearch; options: Slot[]; previousSlotId?: string };
+    identity?: import('./clinic-identity').ClinicIdentityState;
+    contact?: { patientName: string; email: string };
+    rtm?: { channel: string; revision: number };
+    cal?: import('./clinic-cal').CalCallState;
+    offer?: { search: SlotSearch; options: Slot[]; expires: number; truncated?: boolean; previousSlotId?: string };
+    slotChoice?: Slot;
+    availabilityRequest?: number;
+    availabilityPending?: number;
     selected?: { reference: string; shownAt: number };
     request?: BookingRequest;
     frontDeskUntil?: number;
