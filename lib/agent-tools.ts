@@ -1,6 +1,5 @@
 import type { LlmTool } from 'agora-agents';
 import { CLINIC_DEPARTMENTS, VISIT_TYPES } from './clinic-schedule';
-import { clinicProvider } from './cal-provider';
 
 function toolServerOrigin(value?: string): string | undefined {
   const configured = value?.trim();
@@ -67,7 +66,6 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     tool('book', 'book_clinic_appointment', 'Submit the selected opening only after the caller confirms the appointment details.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
-      phone: { type: 'string', description: 'Optional sample callback number in local or international format. Pass an empty string if the caller skips it.' },
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
       confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation of the time, visit type and optional reason' },
     }),
@@ -75,29 +73,6 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
     }),
     tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
-    tool('lookup_appointment_by_time', 'lookup_clinic_appointment_by_time', 'Find a single sample appointment using the patient name and the original Boston date and time. If the result needs a reference, ask for the APPT reference and last name.', {
-      input: {
-        type: 'object',
-        properties: {
-          patientName: { type: 'string', description: 'Full sample name used for booking' },
-          date: { type: 'string', description: 'Original appointment date as YYYY-MM-DD in Boston' },
-          time: { type: 'string', description: 'Original appointment time as HH:mm in Boston' },
-        },
-        required: ['patientName', 'date', 'time'],
-        additionalProperties: false,
-      },
-    }),
-    tool('lookup_appointment', 'lookup_clinic_appointment', 'Find a previous sample booking using the APPT reference and patient last name. Show the card when found.', {
-      input: {
-        type: 'object',
-        properties: {
-          reference: { type: 'string', description: 'Sample APPT booking reference' },
-          lastName: { type: 'string', description: 'Sample patient last name' },
-        },
-        required: ['reference', 'lastName'],
-        additionalProperties: false,
-      },
-    }),
     tool('reschedule', 'reschedule_clinic_appointment', 'Move an open sample appointment to a returned replacement slot after the caller explicitly confirms the change.', {
       input: {
         type: 'object',
@@ -110,11 +85,8 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
         additionalProperties: false,
       },
     }),
-    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain available by reference.', {}),
+    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain in Cal.com and can be retrieved through verified email lookup.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
-    tool('front_desk', 'verify_demo_front_desk', 'Verify the sample record before discussing an existing appointment. Never collect real identifiers.', {
-      demoRecord: { type: 'string' }, lastName: { type: 'string' },
-    }),
     tool('cancel', 'cancel_clinic_appointment', 'Cancel the selected appointment only after reading back the time and receiving explicit caller agreement.', {
       input: { type: 'object', properties: {
         reference: { type: 'string', description: 'Reference returned by the current or verified appointment tool; never ask the caller to memorize it' },
@@ -127,9 +99,5 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       reference: { type: 'string', description: 'Reference from the verified appointment list' },
     }),
   ];
-  const cal = clinicProvider() === 'cal';
-  const unsupported = cal
-    ? ['lookup_clinic_appointment', 'lookup_clinic_appointment_by_time', 'verify_demo_front_desk']
-    : ['request_appointment_verification', 'find_my_clinic_appointments', 'select_my_clinic_appointment'];
-  return tools.filter(item => !unsupported.includes(item.function.name));
+  return tools;
 }

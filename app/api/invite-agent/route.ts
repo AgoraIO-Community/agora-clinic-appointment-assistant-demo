@@ -13,8 +13,8 @@ import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { getAgentToolServerUrl, getScenarioTools } from '@/lib/agent-tools';
-import { createClinicSession, getClinicSession } from '@/lib/clinic-booking';
-import { clinicProvider, calConfig } from '@/lib/cal-provider';
+import { createClinicSession, getClinicSession } from '@/lib/clinic-session';
+import { calConfig } from '@/lib/cal-provider';
 import { setClinicIdentityContact } from '@/lib/clinic-identity';
 import { bindClinicChannel, clinicRtmEnabled } from '@/lib/clinic-events';
 
@@ -52,9 +52,8 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const provider = clinicProvider();
-    if (provider === 'cal') {
-      calConfig();
+    calConfig();
+    {
       const contact = body.clinicContact;
       if (!contact || typeof contact.patientName !== 'string' || typeof contact.email !== 'string' ||
           !/\p{L}/u.test(contact.patientName) || contact.patientName.length > 100 || /[\r\n]/.test(contact.patientName) ||
@@ -94,7 +93,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id, bookingEnabled, provider, body.clinicContact?.patientName),
+      instructions: getScenarioPrompt(scenario.id, bookingEnabled, body.clinicContact?.patientName),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: MAX_CONVERSATION_HISTORY,
@@ -200,9 +199,9 @@ export async function POST(request: NextRequest) {
       agent_id: agentId,
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
-      clinicSession,
+      clinicSession: bookingEnabled ? clinicSession : undefined,
       bookingEnabled,
-      clinicProvider: provider,
+      clinicProvider: 'cal',
       rtmUpdates: bookingEnabled && clinicRtmEnabled(),
       bookingUnavailableReason,
     } as AgentResponse);

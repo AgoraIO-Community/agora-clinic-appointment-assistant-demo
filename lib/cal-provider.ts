@@ -4,11 +4,6 @@ export class CalError extends Error {
     super(uncertain ? 'The calendar outcome is uncertain. Check the original request.' : 'The calendar service could not complete the request.');
   }
 }
-export function clinicProvider(): 'stub' | 'cal' {
-  const provider = process.env.CLINIC_BOOKING_PROVIDER || 'stub';
-  if (provider !== 'stub' && provider !== 'cal') throw new Error('CLINIC_BOOKING_PROVIDER must be stub or cal.');
-  return provider;
-}
 export function calConfig() {
   const key = process.env.CAL_API_KEY?.trim();
   const eventTypeId = Number(process.env.CAL_EVENT_TYPE_ID);

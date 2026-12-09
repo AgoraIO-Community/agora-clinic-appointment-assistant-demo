@@ -93,7 +93,8 @@ jobs:
           fi
       - name: Verify Demo
         run: |
-          printf 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\n' > .env.local
+          # Synthetic values are only for mocked checks; removed before the production build.
+          printf 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\nCAL_API_KEY=cal_test_offline_fixture\nCAL_EVENT_TYPE_ID=123\n' > .env.local
           if ! { pnpm install --frozen-lockfile && pnpm run verify; } > "$RUNNER_TEMP/recipes-verify.log" 2>&1; then
             echo "::error::Demo verification failed"
             exit 1

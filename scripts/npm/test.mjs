@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -12,7 +11,9 @@ const args = process.argv.slice(2);
 const artifactIndex = args.indexOf('--tarball');
 const tarball = artifactIndex < 0 ? path.join(root, 'dist', `${pkg.name}-${pkg.version}.tgz`) : path.resolve(args[artifactIndex + 1]);
 if (artifactIndex < 0) execFileSync(process.execPath, ['scripts/npm/build.mjs'], { cwd: root, stdio: 'inherit' });
-const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'scenario-npm-')));
+const testOutput = path.join(root, 'dist');
+await fs.mkdir(testOutput, { recursive: true });
+const temp = await fs.realpath(await fs.mkdtemp(path.join(testOutput, '.scenario-npm-')));
 const cache = path.join(temp, 'cache');
 const run = (...cliArgs) => spawnSync('npm', ['exec', '--offline', '--yes', '--cache', cache, `--package=${tarball}`, '--', pkg.name, ...cliArgs], { cwd: temp, encoding: 'utf8' });
 const success = (...cliArgs) => {
@@ -26,7 +27,10 @@ try {
   assert.match(success('--help'), /new or empty directory/);
   assert.notEqual(run().status, 0);
   const generated = path.join(temp, 'my app');
-  success(generated);
+  const setupInstructions = success(generated);
+  assert.match(setupInstructions, /CAL_API_KEY/);
+  assert.match(setupInstructions, /CAL_EVENT_TYPE_ID/);
+  assert.match(setupInstructions, /AGENT_TOOL_SERVER_URL/);
   const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/template-manifest.json'], { encoding: 'utf8' }));
   const packageManifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
   assert.equal(packageManifest.private, undefined);
@@ -50,6 +54,8 @@ try {
   assert.equal(generatedPackage.scripts.verify, pkg.scripts.verify);
   const generatedCi = await fs.readFile(path.join(generated, '.github/workflows/ci.yml'), 'utf8');
   assert.match(generatedCi, /pnpm run verify/);
+  assert.match(generatedCi, /CAL_API_KEY=cal_test_offline_fixture/);
+  assert.match(generatedCi, /CAL_EVENT_TYPE_ID=123/);
   assert.doesNotMatch(generatedCi, /pnpm run npm:/);
   if (artifactIndex < 0) {
     const { 'npm:build': _build, 'npm:test': _test, ...applicationScripts } = pkg.scripts;
@@ -83,7 +89,7 @@ try {
   assert.match(mismatch.stderr, /Tag must exactly match/);
   console.log('Scaffold tarball passed offline CLI, file hash, dotfile and destination checks.');
   if (args.includes('--application')) {
-    await fs.writeFile(path.join(generated, '.env.local'), 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\n', { flag: 'wx' });
+    await fs.writeFile(path.join(generated, '.env.local'), 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\nCAL_API_KEY=cal_test_offline_fixture\nCAL_EVENT_TYPE_ID=123\n', { flag: 'wx' });
     execFileSync('pnpm', ['install', '--frozen-lockfile', '--store-dir', path.join(temp, 'pnpm-store')], { cwd: generated, stdio: 'inherit' });
     execFileSync('pnpm', ['run', 'verify'], { cwd: generated, stdio: 'inherit' });
     console.log('Generated application passed full verification with synthetic credentials.');

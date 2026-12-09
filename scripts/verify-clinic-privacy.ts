@@ -17,7 +17,7 @@ const book = { action: 'book', department: 'adult', visitType: 'general_consulta
 
 function reset() {
   (globalThis as typeof globalThis & { clinicLocalStore?: Map<string, unknown> }).clinicLocalStore?.clear();
-  process.env.CLINIC_BOOKING_PROVIDER = 'cal';
+
   process.env.CAL_API_KEY = 'synthetic-privacy-key';
   process.env.CAL_EVENT_TYPE_ID = '42';
   process.env.NEXT_AGORA_APP_CERTIFICATE = 'synthetic-privacy-signing-key';

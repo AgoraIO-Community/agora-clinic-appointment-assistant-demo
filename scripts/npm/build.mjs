@@ -80,9 +80,13 @@ try {
       repository: pkg.repository, homepage: pkg.homepage, bugs: pkg.bugs,
       publishConfig: { access: 'public', registry: 'https://registry.npmjs.org/' },
     }, null, 2) + '\n');
-    await fs.writeFile(path.join(staging, 'README.md'), `# ${pkg.name}\n\nCreate a complete editable Next.js Clinic Appointment Assistant demo. Requires Node.js 24 and pnpm 9.15.9.\n\n\`\`\`bash\nnpx ${pkg.name}@${pkg.version} my-app\ncd my-app\npnpm install --frozen-lockfile\ncp env.local.example .env.local\n# Fill in your own Agora credentials.\npnpm dev\n\`\`\`\n\nThe destination must be new or empty. Creation does not install dependencies, initialize Git or configure credentials. The template is bundled; generation makes no network requests. This is a project generator, not an SDK.\n\nRead the generated README for capabilities, third-party notices and scenario-specific conversation limits. Keep server credentials private.\n\nSource: ${pkg.homepage.replace(/#readme$/, '')}/tree/${sourceCommit}\n\n${sourceDirty ? 'Local preview includes uncommitted source; not a release snapshot.' : 'Built from a clean source checkout.'} File hashes are recorded in template-manifest.json.\n`);
+    await fs.writeFile(path.join(staging, 'README.md'), `# ${pkg.name}\n\nCreate a complete editable Next.js Clinic Appointment Assistant demo. Requires Node.js 24 and pnpm 9.15.9.\n\n\`\`\`bash\nnpx ${pkg.name}@${pkg.version} my-app\ncd my-app\npnpm install --frozen-lockfile\ncp env.local.example .env.local\n# Fill in Agora credentials, CAL_API_KEY and CAL_EVENT_TYPE_ID.\n# Set AGENT_TOOL_SERVER_URL to a public HTTPS origin for voice tools.\npnpm dev\n\`\`\`\n\nThe destination must be new or empty. Creation does not install dependencies, initialize Git or configure credentials. The template is bundled; generation makes no network requests. This is a project generator, not an SDK.\n\nRead the generated README for capabilities, third-party notices and scenario-specific conversation limits. Keep server credentials private.\n\nSource: ${pkg.homepage.replace(/#readme$/, '')}/tree/${sourceCommit}\n\n${sourceDirty ? 'Local preview includes uncommitted source; not a release snapshot.' : 'Built from a clean source checkout.'} File hashes are recorded in template-manifest.json.\n`);
     const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--cache', path.join(output, '.npm-cache'), '--pack-destination', output], { cwd: staging, encoding: 'utf8' }));
-    console.log(path.join(output, result[0].filename));
+    const packed = Array.isArray(result) ? result[0] : result[pkg.name];
+    if (!packed || typeof packed.filename !== 'string' || path.basename(packed.filename) !== packed.filename) {
+      throw new Error('npm pack did not return a valid package filename.');
+    }
+    console.log(path.join(output, packed.filename));
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }

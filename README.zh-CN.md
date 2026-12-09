@@ -25,10 +25,10 @@
 - **诊所信息：** 询问预设营业时间、位置、专科和交通。
 - **演示预约：** 先确认挂号类型，再选择可约时段并确认。
 - **就诊准备：** 询问联系真实诊所前需要准备的信息与问题。
-- **预约流程：** 通过服务端工具预约、查询、改期和取消。默认使用模拟排班，也可接入 Cal.com 演示日历。
+- **预约流程：** 通过服务端工具预约、查询、改期和取消。使用专用 Cal.com 演示日历。
 - **提供给接诊方的预约说明：** 可选择简要说明预约原因。Agent 会复述确认，服务端将就诊类型和原因写入 Cal.com 预约备注，并在预约卡片显示原因。
-- **再次来电：** Cal.com 模式下，通过邮件短码验证后查找自己的预约，无需记住预约编号。
-- **预约小结：** 在对话中查看服务端确认的状态和可约时段；模拟模式还提供可选的 Google Calendar 链接。
+- **再次来电：** 通过邮件短码验证后查找自己的预约，无需记住预约编号。
+- **预约小结：** 在对话中查看服务端确认的状态和可约时段。预约由 Cal.com 保存，浏览器不会创建第二个日历事件。
 - **语音与转写：** 通过音频和文字跟随前台问答。
 - **意见反馈：** 通话结束后告诉我们体验如何、你想做什么。如果这不是你的场景，点击开始按钮下方的 **Don't see your use case?**。自托管时，在 `lib/submit-feedback.ts` 中配置提交方式即可收集反馈。
 
@@ -86,7 +86,7 @@ NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
 NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
 ```
 
-默认语音和语言模型无需单独配置 API Key。App Certificate 仅限服务端使用，请保存在 `.env.local`，不要暴露在浏览器代码中。配置模板见 [env.local.example](env.local.example)。
+默认语音和语言模型无需单独配置 API Key。App Certificate 仅限服务端使用，请保存在 `.env.local`，不要暴露在浏览器代码中。配置模板见 [env.local.example](env.local.example)。启动前请完成下方 Cal.com 配置，填写必需的 `CAL_API_KEY` 和 `CAL_EVENT_TYPE_ID`；应用不会回退到模拟日历。
 
 **2. 启动应用**
 
@@ -99,9 +99,9 @@ pnpm run dev
 
 每次会话满 10 分钟自动结束，点击 Start again 可重新开始。
 
-### 可选：接入 Cal.com 日历
+### 配置 Cal.com 日历
 
-默认 `stub` 模式无需日历账户。实际日历演示可使用自己的 [Cal.com 个人账户](https://cal.com/pricing)，连接 Google Calendar 或 Outlook。免费个人方案适合单个日历所有者；团队排班需另行确认方案要求。
+本示例使用 Cal.com 作为唯一日历服务。请配置自己的 [Cal.com 个人账户](https://cal.com/pricing)，连接 Google Calendar 或 Outlook。免费个人方案适合单个日历所有者；团队排班需另行确认方案要求。
 
 1. 创建专用演示日历，以及 **30 分钟、单人预约类型**。使用虚构诊所地点和 **America/New_York** 可约时间设置。本示例的一个预约类型代表一名医生；Adult care/Pediatrics 和就诊类型只是登记分类，不是独立的真实日历。
 2. 将预约保存位置和冲突检查范围设为演示日历，与个人及工作预约分开。
@@ -109,7 +109,6 @@ pnpm run dev
 3. 按 [Cal.com 身份验证说明](https://cal.com/docs/api-reference/v2/introduction)创建服务端 API 密钥，取得预约类型 ID，在 git 忽略的 `.env.local` 中设置：
 
 ```dotenv
-CLINIC_BOOKING_PROVIDER=cal
 CAL_API_KEY=your_private_cal_api_key
 CAL_EVENT_TYPE_ID=your_event_type_id
 AGENT_TOOL_SERVER_URL=https://your-public-demo-origin.example
@@ -123,7 +122,7 @@ Agora 必须能通过该公开 HTTPS 地址访问 `/api/clinic`；浏览器能�
 
 服务端推送 UI 更新还需 `AGORA_CUSTOMER_ID` 和 `AGORA_CUSTOMER_SECRET`，它们是 Agora REST 凭据，与 App Certificate 不同。未配置时，界面明确提供 **Refresh appointment** 手动刷新。配置 RTM 后，工具提交结果触发通知，浏览器读取已授权快照；重连和刷新可恢复遗漏的更新，不进行定时轮询。
 
-开始前输入示例姓名和自己能访问的邮箱。Cal.com 模式会创建真实演示日历事件，也可能发送预约邮件。再次来电时，请求 Cal.com 原生邮件验证码，在浏览器表单输入后，再让 Agent 查询、改期或取消。验证码不进入模型上下文；再次查询覆盖未来及待确认预约，不包含完整的历史或已取消记录；查询仅限已验证邮箱及所配置的预约类型。姓名、邮箱地址或预约编号本身不能授权访问他人预约。验证码可能在 Cal.com 的 15 分钟窗口内重复；若已在另一次通话使用，请回到原通话或等待 15 分钟后重试。邮箱验证仅证明能访问联系邮箱，并非患者身份核验；无法访问邮箱时请联系前台，不要绕过验证。
+开始前输入示例姓名和自己能访问的邮箱。预约会创建真实演示日历事件，也可能发送预约邮件。再次来电时，请求 Cal.com 原生邮件验证码，在浏览器表单输入后，再让 Agent 查询、改期或取消。验证码不进入模型上下文；再次查询覆盖未来及待确认预约，不包含完整的历史或已取消记录；查询仅限已验证邮箱及所配置的预约类型。姓名、邮箱地址或预约编号本身不能授权访问他人预约。验证码可能在 Cal.com 的 15 分钟窗口内重复；若已在另一次通话使用，请回到原通话或等待 15 分钟后重试。邮箱验证仅证明能访问联系邮箱，并非患者身份核验；无法访问邮箱时请联系前台，不要绕过验证。
 
 `AGENT_TOOL_SERVER_URL` 是服务端运行时配置，指定 **Agora → 工具服务器** 的请求地址。本地和部署环境都使用这个准确的变量名。为空或未设置时禁用语音工具；非空但格式无效的源地址会报配置错误。
 
@@ -169,7 +168,7 @@ curl --fail http://127.0.0.1:3000/api/clinic/config
 
 配置回调后，`bookingEnabled` 应为 `true`。这仅验证 HTTP/配置就绪；公开回调可达性、真实语音和服务操作需要另外通过 HTTPS 验证。没有专用健康检查端点。
 
-**重启行为：** 重启或重新部署会清空通话状态、验证授权/尝试次数/已用验证码记录、重试记录和模拟预约。真实 Cal.com 预约仍然存在。计划重启前结束通话，之后开启新通话并重新验证邮箱以查找已有预约。如果写操作中断，请先确认服务端的实际结果，再决定重试；不能假设进程丢失后仍保留防重复操作或验证码重放保护。
+**重启行为：** 重启或重新部署会清空通话状态、验证授权/尝试次数/已用验证码记录和重试记录。真实 Cal.com 预约仍然存在。计划重启前结束通话，之后开启新通话并重新验证邮箱以查找已有预约。如果写操作中断，请先确认服务端的实际结果，再决定重试；不能假设进程丢失后仍保留防重复操作或验证码重放保护。
 
 **可选的独立前端：** 在 Vercel 等平台的 Next.js 前端构建时设置 `DEMO_STATEFUL_API_ORIGIN=https://your-backend.example`，把 token/start/stop 以及 `/api/clinic`、`/api/clinic/config`、`/api/clinic/identity` 转发到这个单后端。后端的 `AGENT_TOOL_SERVER_URL` 指向同一个后端源地址，服务密钥仅放在后端，两边构建使用相同的公开 App ID。这依赖 Next.js 转发功能，不是静态导出。后端的 `DEMO_STATEFUL_API_ORIGIN` 保持为空。前端可扩容，但所有有状态请求必须到达同一后端。
 
@@ -193,7 +192,7 @@ Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环
 
 1. **开始对话：** 选择 **Talk to clinic reception** 并允许使用麦克风。
 2. **说明需求：** 询问诊所服务或描述常规就诊偏好。
-3. **选择并确认：** Agent 调用可约时间和预约工具，服务端验证请求并执行所配置的服务。
+3. **选择并确认：** Agent 调用可约时间和预约工具，服务端验证请求并执行 Cal.com 操作。
 4. **查看或更改：** 模型收到结构化结果，UI 显示同一预约状态。查询已有 Cal.com 预约前需先验证邮箱。
 
 ### 架构
@@ -207,14 +206,14 @@ flowchart TB
   Server -->|启动和停止| Agent
   Reference[内置场景参考资料] -->|提示词上下文| Server
   Agent -->|预约工具调用| Server
-  Server -->|已验证操作| Calendar[模拟服务或 Cal.com API]
+  Server -->|已验证操作| Calendar[Cal.com API]
   Calendar -->|结构化结果| Server
   Server -->|工具结果| Agent
   Server -->|RTM 更新通知| Browser
   Browser -->|已授权快照| Server
 ```
 
-Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 执行模拟排班或可选 Cal.com 服务。单个 Node 进程使用内存；多个 API 进程或 Vercel 需要配置 REDIS_URL 共享会话、模拟预约和验证限制。工具结果返回模型后，RTM 通知浏览器读取已授权快照。配置 AGENT_TOOL_SERVER_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。诊所 API 通过 Cal.com 查询可约时间并执行预约操作。单个 Node 进程使用内存；多个 API 进程或 Vercel 需要配置 REDIS_URL 共享通话状态、操作重试记录和验证限制。工具结果返回模型后，RTM 通知浏览器读取已授权快照。配置 AGENT_TOOL_SERVER_URL 为应用公开 HTTPS 地址即可启用语音预约。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 <a id="faq-and-limitations"></a>
 
@@ -224,7 +223,7 @@ Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令�
 
 ### 需要接入诊所系统才能体验吗？
 
-不需要。默认模式包含虚构诊所信息和模拟预约服务。Cal.com 是可选适配器，无需接入电子病历系统。
+无需接入电子病历或诊所系统，但需要配置 Cal.com 账户和专用演示日历。诊所信息是虚构的，预约会创建真实日历事件。缺少 Cal.com 配置时会显示不可用状态，不会使用模拟时段。
 
 ### 可以问助手什么？
 
@@ -232,7 +231,7 @@ Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令�
 
 ### 为什么仍然需要联系诊所？
 
-诊所为虚构场景，不提供医疗服务。Agent 可预约、查询、改期和取消演示预约。Cal.com 模式通过验证预约邮箱查找已有预约，无需编号。旧的姓名、日期、编号匹配仅用于模拟模式，并非真实身份验证。实际就诊请直接联系真实诊所。
+诊所为虚构场景，不提供医疗服务。Agent 可预约、查询、改期和取消演示预约。通过验证预约邮箱查找已有预约，无需编号。姓名、邮箱或编号本身不能授权查看他人的预约。实际就诊请直接联系真实诊所。
 
 ### 可以咨询症状吗？
 

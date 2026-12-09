@@ -1,4 +1,3 @@
-process.env.CLINIC_BOOKING_PROVIDER = 'stub';
 import { strict as assertStrict } from 'node:assert';
 import { operationShortCode } from '../lib/cli-channel-code.mjs';
 import fs from 'node:fs/promises';
@@ -19,6 +18,8 @@ function getJson(response: Response) {
   return response.json() as Promise<Record<string, unknown>>;
 }
 
+process.env.CAL_API_KEY = 'synthetic-calendar-key';
+process.env.CAL_EVENT_TYPE_ID = '42';
 process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
 
@@ -224,6 +225,7 @@ async function verifyInviteAgentSuccess() {
   try {
     const request = new NextRequest('http://localhost:3000/api/invite-agent', {
       body: JSON.stringify({
+        clinicContact: { patientName: 'Sample Caller', email: 'caller@example.test' },
         requester_id: 'user-4321',
         channel_name: 'test-channel',
       }),
@@ -376,7 +378,7 @@ async function verifyRealTokenLifetimes() {
   try {
     const { POST: invite } = await import('../app/api/invite-agent/route');
     const response = await invite(new NextRequest('http://localhost/api/invite-agent', {
-      method: 'POST', body: JSON.stringify({ requester_id: '4321', channel_name: 'expiry-regression' }),
+      method: 'POST', body: JSON.stringify({ clinicContact: { patientName: 'Sample Caller', email: 'caller@example.test' }, requester_id: '4321', channel_name: 'expiry-regression' }),
     }));
     assert(response.status === 200, 'Real SDK start serialization should succeed with an intercepted transport');
     const { POST: stop } = await import('../app/api/stop-conversation/route');

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getClinicSession } from '@/lib/clinic-booking';
+import { getClinicSession } from '@/lib/clinic-session';
 import { handleClinicIdentityAction } from '@/lib/clinic-identity';
 
 export const dynamic = 'force-dynamic';

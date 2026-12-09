@@ -77,7 +77,7 @@ const AgoraProvider = dynamic(
 const SESSION_LIMIT_MS = 10 * 60 * 1000;
 
 type ClinicConfig = {
-  provider: 'stub' | 'cal';
+  provider: 'cal';
   contactRequired: boolean;
   bookingEnabled: boolean;
   verificationMode: string;
@@ -156,7 +156,7 @@ export default function LandingPage() {
       const response = await fetch('/api/clinic/config', { signal, cache: 'no-store' });
       if (!response.ok) throw new Error('Clinic configuration unavailable');
       const result = await response.json() as ClinicConfig;
-      if (result.provider !== 'stub' && result.provider !== 'cal') throw new Error('Invalid clinic configuration');
+      if (result.provider !== 'cal') throw new Error('Invalid clinic configuration');
       if (!signal?.aborted) setClinicConfig(result);
     } catch {
       if (!signal?.aborted) setClinicConfigError(true);
@@ -364,11 +364,15 @@ export default function LandingPage() {
         if (!response.ok || result.success !== true)
           throw new Error('Agent stop failed');
       }
+      activeClinicSession.current = undefined;
       await rtmClient
         ?.logout()
         .catch((err) => console.error('RTM logout error:', err));
       setRtmClient(null);
       setAgoraData(null);
+      setChoicePending(false);
+      setChoiceError('');
+      setRetryIntent(undefined);
       setShowConversation(false);
       setEndedByTimeout(
         agoraData?.startedAt != null &&
@@ -455,13 +459,13 @@ export default function LandingPage() {
   const receipt = {
     afterMessageId: '',
     content: <>
-      <ClinicAppointmentWorkspace provider={clinicConfig?.provider} active={showConversation && !!clinicSession} options={options} selectedSlot={selectedSlot}
+      <ClinicAppointmentWorkspace active={showConversation && !!clinicSession} options={options} selectedSlot={selectedSlot}
         appointment={appointment} appointments={verification?.status === 'verified' ? appointments : []} search={search} offerExpired={offerExpired} offerTruncated={offerTruncated} availabilityPending={availabilityPending}
         patientName={contact.patientName} checking={checkingBooking} pending={choicePending || availabilityPending}
         onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
         error={choiceError ? <>{choiceError}{retryIntent ? <Button size="sm" variant="outline" disabled={choicePending} onClick={() => void sendIntent(retryIntent)}>Retry request</Button> : null}</> : undefined}
-        verification={showConversation && clinicSession && clinicConfig?.provider === 'cal' ? <ClinicVerification session={clinicSession} verification={verification}
-          available={clinicConfig.verificationMode !== 'unavailable'} onVerified={refreshReceipt} /> : undefined}
+        verification={showConversation && clinicSession ? <ClinicVerification session={clinicSession} verification={verification}
+          available={clinicConfig?.verificationMode === 'cal_email'} onVerified={refreshReceipt} /> : undefined}
         sync={showConversation && clinicSession ? <>
           <div className="clinic-sync"><span>{rtmUpdates ? 'Appointment view' : 'Manual refresh available'}</span>
           <Button size="sm" variant="ghost" disabled={refreshingReceipt} onClick={refreshReceipt}>{refreshingReceipt ? 'Refreshing…' : 'Refresh'}</Button></div>
@@ -476,13 +480,12 @@ export default function LandingPage() {
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
       receipt={receipt}
       bookingSetup={<>
-        {clinicConfigError ? <div className="clinic-mode" role="alert">Could not load appointment settings. <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button></div>
+        {clinicConfigError ? <div className="clinic-mode" role="alert">The appointment calendar is unavailable. <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button></div>
           : !clinicConfig ? <p className="clinic-mode" role="status">Loading appointment settings…</p>
-            : clinicConfig.provider === 'cal' ? <>
+            : <>
                 <ClinicContactFields contact={contact} onChange={next => { setContact(next); setContactError(''); }} disabled={isLoading} />
                 {contactError ? <p className="clinic-mode" role="alert">{contactError}</p> : null}
-              </>
-              : <p className="clinic-mode">Practice with a fictional clinic schedule. No real calendar bookings or emails are sent.</p>}
+              </>}
         {clinicConfig && !clinicConfig.bookingEnabled ? <p className="clinic-mode">Voice booking tools are unavailable in this setup. You can still ask general clinic questions.</p> : null}
       </>}
     >

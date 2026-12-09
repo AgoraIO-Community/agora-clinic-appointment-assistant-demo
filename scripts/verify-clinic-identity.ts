@@ -3,7 +3,7 @@ import { getClinicVerificationSummary, getVerifiedClinicEmail, handleClinicIdent
 import { withClinicState } from '../lib/clinic-store';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/identity/route';
-import { createClinicSession, getClinicSession } from '../lib/clinic-booking';
+import { createClinicSession, getClinicSession } from '../lib/clinic-session';
 
 const originalFetch = globalThis.fetch;
 const originalNow = Date.now;
@@ -20,7 +20,7 @@ const contact = { patientName: 'Demo Caller', email: 'caller@example.test' };
 function reset() {
   const runtime = globalThis as typeof globalThis & { clinicLocalStore?: Map<string, unknown> };
   runtime.clinicLocalStore?.clear();
-  process.env.CLINIC_BOOKING_PROVIDER = 'cal';
+
   process.env.CAL_API_KEY = 'synthetic-test-key';
   process.env.CAL_EVENT_TYPE_ID = '123';
   process.env.NEXT_AGORA_APP_CERTIFICATE = 'synthetic-identity-signing-key';
@@ -47,11 +47,13 @@ globalThis.fetch = async (url, init) => {
 async function verify() {
 try {
   reset();
-  process.env.CLINIC_BOOKING_PROVIDER = 'stub';
-  await setClinicIdentityContact('stub', contact);
-  assert.equal((await handleClinicIdentityAction('stub', 'request')).status, 'unavailable');
-  assert.equal(calls.length, 0, 'Stub mode must not contact Cal verification');
-  process.env.CLINIC_BOOKING_PROVIDER = 'cal';
+
+  delete process.env.CAL_API_KEY;
+  await setClinicIdentityContact('unconfigured', contact);
+  assert.equal((await handleClinicIdentityAction('unconfigured', 'request')).status, 'unavailable');
+  assert.equal(calls.length, 0, 'Missing calendar configuration must not send a code');
+  process.env.CAL_API_KEY = 'synthetic-test-key';
+
   assert.equal((await handleClinicIdentityAction('missing', 'request')).status, 'contact_required');
   assert.equal(await getVerifiedClinicEmail('missing'), null);
 
@@ -83,10 +85,10 @@ try {
   assert.equal(replay.retryAfterSeconds, 900);
   assert.equal(await getVerifiedClinicEmail('replay'), null);
 
-  await withClinicState('caller', state => { state.call.selected = { reference: 'PRIVATE-APPT', shownAt: clock }; });
+  await withClinicState('caller', state => { state.call.cal = { appointments: {}, selected: 'PRIVATE-APPT' }; });
   await setClinicIdentityContact('caller', { ...contact, email: 'another@example.test' });
   assert.equal(await getVerifiedClinicEmail('caller'), null);
-  assert.equal(await withClinicState('caller', state => state.call.selected), undefined);
+  assert.equal(await withClinicState('caller', state => state.call.cal), undefined);
 
   reset();
   await setClinicIdentityContact('failed-send', contact);

@@ -1,6 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { withClinicState } from './clinic-store';
-import { clinicProvider } from './cal-provider';
 
 const CHALLENGE_MS = 10 * 60_000;
 const GRANT_MS = 15 * 60_000;
@@ -42,7 +41,7 @@ export function validClinicContact(contact: unknown): contact is ClinicContact {
 }
 
 function configured() {
-  return clinicProvider() === 'cal' && !!process.env.CAL_API_KEY?.trim() && /^[1-9]\d*$/.test(process.env.CAL_EVENT_TYPE_ID?.trim() ?? '');
+  return !!process.env.CAL_API_KEY?.trim() && /^[1-9]\d*$/.test(process.env.CAL_EVENT_TYPE_ID?.trim() ?? '');
 }
 
 function digest(value: string) {
@@ -77,9 +76,8 @@ export async function setClinicIdentityContact(session: string, contact: ClinicC
     if (state.call.contact?.email !== normalized.email) {
       // Changing identity must never retain the previous caller's selection/grant.
       delete state.call.identity;
-      delete state.call.selected;
-      delete state.call.offer;
-      delete state.call.request;
+      delete state.call.slotChoice;
+      state.call.availabilityRequest = (state.call.availabilityRequest ?? 0) + 1;
       delete state.call.cal;
     }
     state.call.contact = normalized;

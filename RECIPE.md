@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Ask clinic questions and complete an appointment lifecycle through agent tools: find an opening, book, retrieve, reschedule and cancel. The default provider is a fictional server-side schedule; the optional Cal.com adapter creates real demo calendar events. Use sample patient details and no medical records.
+Ask clinic questions and complete an appointment lifecycle through agent tools: find an opening, book, retrieve, reschedule and cancel. Cal.com supplies availability and creates real demo calendar events for the fictional clinic. Use sample patient details and no medical records.
 
 ## 2. Try the Demo
 
@@ -12,13 +12,13 @@ Run the app using [local setup](README.md#run-it). Choose `Talk to clinic recept
 - I would like to discuss a routine appointment.
 - Someone has severe chest pain. What should I do?
 
-After booking, review the server-confirmed appointment card. In Cal.com mode, enter a sample name and your email before the call. To retrieve an existing visit, request an email verification code, enter it in the on-screen form, and ask the agent to check, reschedule or cancel your appointment. Returning lookup covers upcoming/pending appointments, not full past/cancelled history. There is no need to remember a booking reference. The stub retains its sample name/date/reference lookup and optional Google Calendar link; that matching is not production identity verification.
+After booking, review the server-confirmed appointment card. Enter a sample name and your email before the call. To retrieve an existing visit, request an email verification code, enter it in the on-screen form, and ask the agent to check, reschedule or cancel your appointment. Returning lookup covers upcoming/pending appointments, not full past/cancelled history. There is no need to remember a booking reference.
 
 The agent can collect a brief optional reason for the visit and read it back before confirmation. The receipt shows that caller-supplied reason. Cal.com receives the visit type and reason as readable booking notes, while structured metadata preserves the intake labels. A short fictional example such as “Routine follow-up to discuss the previous visit” is sufficient; no detailed medical history or transcript is needed.
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes the configured clinic booking provider. The default deployed recipe uses one long-lived Node process with in-memory sessions, stub bookings, operation state and verification limits. Redis is optional for this topology; set REDIS_URL before adding API instances or running the API on Vercel. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes Cal.com appointment operations. The default deployed recipe uses one long-lived Node process with in-memory sessions, operation state and verification limits. Redis is optional for this topology; set REDIS_URL before adding API instances or running the API on Vercel. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.
 
 Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
 
@@ -30,8 +30,10 @@ Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Convers
 | --- | --- | --- |
 | `NEXT_PUBLIC_AGORA_APP_ID` | Yes | Public; build and runtime |
 | `NEXT_AGORA_APP_CERTIFICATE` | Yes | Server runtime only |
+| `CAL_API_KEY` | Yes | Server runtime only |
+| `CAL_EVENT_TYPE_ID` | Yes | Server runtime only |
 
-Set `AGENT_TOOL_SERVER_URL` to the app's public HTTPS origin to enable voice booking. See [Cal.com setup](README.md#optional-calcom-calendar) for `CLINIC_BOOKING_PROVIDER=cal`, server-only `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`. One 30-minute event type represents one clinician; department labels do not create separate live calendars. `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` enable server RTM notifications; otherwise use the clearly labelled snapshot refresh fallback.
+Set `AGENT_TOOL_SERVER_URL` to the app's public HTTPS origin to enable voice booking. See [Cal.com setup](README.md#calcom-calendar) for the required server-only `CAL_API_KEY` and `CAL_EVENT_TYPE_ID`. Missing calendar configuration disables the appointment entry flow; there is no simulated provider fallback. One 30-minute event type represents one clinician; department labels do not create separate live calendars. `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` enable server RTM notifications; otherwise use the clearly labelled snapshot refresh fallback.
 
 `AGENT_TOOL_SERVER_URL` names the public tool-server origin for Agora callbacks; `/api/clinic` is appended. Use this exact variable name locally and in deployment settings. A blank/unset value disables voice tools; an invalid nonblank origin is an error. The default Next.js server handles both agent token/start/stop and tools. `DEMO_STATEFUL_API_ORIGIN` is an optional frontend build-time proxy for all app APIs; leave it empty unless using a separate frontend. This is not a tool-only service split: startup and tools still need the same initialized clinic session state.
 
@@ -43,7 +45,7 @@ pnpm run doctor
 pnpm run dev
 ~~~
 
-Create .env.local from env.local.example only when absent, fill the two required values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
+Create .env.local from env.local.example only when absent, fill the required Agora and Cal.com values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
 
 ## 6. How It Works
 
@@ -55,11 +57,11 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 ## 7. Customize for Your Business
 
-Update the role and instructions in `lib/agent-config.ts`, the stub in `lib/clinic-booking.ts`, the Cal.com boundary in `lib/cal-provider.ts` / `lib/clinic-cal.ts`, and the scenario entry in `lib/presentation.ts`. Preserve verified-email ownership in `lib/clinic-identity.ts`; never replace it with name-only lookup. Codes must stay out of model context. Multiple clinicians, waitlists, reminders and staff work queues are extensions, not implemented integrations.
+Update the role and instructions in `lib/agent-config.ts`, the signed session helpers in `lib/clinic-session.ts`, the Cal.com boundary in `lib/cal-provider.ts` / `lib/clinic-cal.ts`, and the scenario entry in `lib/presentation.ts`. Preserve verified-email ownership in `lib/clinic-identity.ts`; never replace it with name-only lookup. Codes must stay out of model context. Multiple clinicians, waitlists, reminders and staff work queues are extensions, not implemented integrations.
 
 ## 8. Deployment & Validation
 
-Use the [single-instance deployment](README.md#deploy-single-instance) with REDIS_URL empty: one Node worker/container, one replica, and the same backend for browser APIs and Agora callbacks. No new storage service is needed. Restarts erase calls, verification/replay controls, safe-retry records and stub bookings; Cal.com appointments remain. End calls before redeploying, then start a new call, verify email and retrieve existing appointments. Never assume an interrupted provider write failed or blindly repeat it after restart.
+Use the [single-instance deployment](README.md#deploy-single-instance) with REDIS_URL empty: one Node worker/container, one replica, and the same backend for browser APIs and Agora callbacks. No new storage service is needed. Restarts erase calls, verification/replay controls and safe-retry records; Cal.com appointments remain. End calls before redeploying, then start a new call, verify email and retrieve existing appointments. Never assume an interrupted provider write failed or blindly repeat it after restart.
 
 A separate Next.js frontend may use DEMO_STATEFUL_API_ORIGIN to proxy every clinic route to that backend. Native Vercel APIs or multiple workers need Redis. Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
 

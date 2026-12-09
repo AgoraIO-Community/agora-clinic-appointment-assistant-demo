@@ -13,15 +13,15 @@ const dateLabel = (value: string, long = false) => new Intl.DateTimeFormat('en-U
 }).format(dayDate(value));
 
 export function ClinicAppointmentWorkspace({
-  active, provider = 'stub', options = [], selectedSlot, appointment, appointments = [], search,
+  active, options = [], selectedSlot, appointment, appointments = [], search,
   checking = false, pending = false, offerExpired = false, offerTruncated = false, availabilityPending = false, error, onSelectSlot, onRequestDate, verification, sync,
 }: {
-  active: boolean; provider?: 'cal' | 'stub'; options?: Slot[]; selectedSlot?: Slot; appointment?: Appointment; appointments?: Appointment[];
+  active: boolean; options?: Slot[]; selectedSlot?: Slot; appointment?: Appointment; appointments?: Appointment[];
   search?: SlotSearch; patientName?: string; checking?: boolean; pending?: boolean; offerExpired?: boolean;
   offerTruncated?: boolean; availabilityPending?: boolean; error?: ReactNode;
   onSelectSlot?: (slot: Slot) => void; onRequestDate?: (date: string) => void; verification?: ReactNode; sync?: ReactNode;
 }) {
-  const { min: today, max: lastDate } = clinicSearchDateRange(provider);
+  const { min: today, max: lastDate } = clinicSearchDateRange();
   const searchKey = JSON.stringify(search ?? null);
   const previousSearch = useRef(searchKey);
   const heading = useRef<HTMLHeadingElement>(null);

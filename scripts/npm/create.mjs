@@ -45,7 +45,7 @@ try {
       await fs.mkdir(path.dirname(destination), { recursive: true });
       await fs.writeFile(destination, file.bytes, { flag: 'wx', mode: file.mode });
     }
-    console.log(`Created ${target}\n\nNext:\n  cd ${JSON.stringify(args[0])}\n  pnpm install --frozen-lockfile\n  cp env.local.example .env.local\n  # Add your Agora credentials to .env.local.\n  pnpm dev`);
+    console.log(`Created ${target}\n\nNext:\n  cd ${JSON.stringify(args[0])}\n  pnpm install --frozen-lockfile\n  cp env.local.example .env.local\n  # Add Agora credentials, CAL_API_KEY and CAL_EVENT_TYPE_ID to .env.local.\n  # Set AGENT_TOOL_SERVER_URL to a public HTTPS origin for voice tools.\n  pnpm dev`);
   }
 } catch (error) {
   console.error(error.message);

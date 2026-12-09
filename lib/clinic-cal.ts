@@ -59,11 +59,12 @@ async function storeBooking(session: string, booking: CalBooking, department: Cl
     return item;
   });
 }
-async function current(session: string) {
+async function current(session: string, reference?: string) {
   const verified = await getVerifiedClinicEmail(session);
   return withClinicState(session, state => {
     const cal = state.call.cal;
-    const selected = cal?.selected ? cal.appointments[cal.selected] : undefined;
+    const selectedReference = reference ?? cal?.selected;
+    const selected = selectedReference ? cal?.appointments[selectedReference] : undefined;
     return selected && (selected.createdHere || selected.email === verified) ? selected : undefined;
   });
 }
@@ -204,7 +205,7 @@ async function checkBooking(session: string): Promise<CalResult> {
   const { operation, contact } = context;
   if (!operation) return showCurrent(session);
   if (operation.status === 'complete') {
-    if (operation.kind !== 'book' && !await current(session)) return { status: 'verification_required' };
+    if (operation.kind !== 'book' && !await current(session, operation.reference)) return { status: 'verification_required' };
     return operation.result || { status: 'idle' };
   }
   if (!contact) return { status: 'contact_required' };
@@ -213,14 +214,14 @@ async function checkBooking(session: string): Promise<CalResult> {
     const candidates = (await listOwnCalBookings(contact.email)).filter(b => b.metadata?.clinicRequestId === operation.id);
     if (candidates.length !== 1) return { status: 'outcome_unknown', message: 'The original request is not yet confirmed. Do not submit another booking; retry status or contact staff.' };
     const candidate = ownedCalBooking((await calRequest('bookings/' + encodeURIComponent(candidates[0].uid))).data, contact.email);
-    if (!candidate || candidate.metadata?.clinicRequestId !== operation.id) return { status: 'outcome_unknown' };
+    if (!candidate || candidate.metadata?.clinicRequestId !== operation.id || 'cal:' + new Date(candidate.start).toISOString() !== operation.slotId) return { status: 'outcome_unknown' };
     if (operation.bookingDetails && !savedDetailsMatch(candidate, operation.bookingDetails)) return { status: 'outcome_unknown', message: 'The appointment details are not yet confirmed. Check the original request or contact staff; do not submit another booking.' };
     const department = candidate.metadata?.clinicDepartment === 'pediatrics' ? 'pediatrics' : 'adult';
     const visitType = candidate.metadata?.clinicVisitType === 'follow_up' ? 'follow_up' : 'general_consultation';
     const item = await storeBooking(session, candidate, department, visitType, undefined, operation.id);
     return finish(session, operation.id, { status: item.status === 'pending' ? 'awaiting_confirmation' : 'booked', appointment: item });
   }
-  const selected = await current(session);
+  const selected = await current(session, operation.reference);
   if (!selected) return { status: 'outcome_unknown' };
   const response = await calRequest('bookings/' + encodeURIComponent(selected.uid));
   let booking = ownedCalBooking(response.data, selected.email);
@@ -252,6 +253,7 @@ async function lookupOwn(session: string): Promise<CalResult> {
   const appointments = await withClinicState(session, state => {
     if (state.call.contact?.email !== email || state.call.identity?.grant?.email !== email || state.call.identity.grant.expiresAt <= Date.now()) return null;
     const cal = state.call.cal ??= initial();
+    if (cal.operation && ['pending', 'uncertain'].includes(cal.operation.status)) return 'operation_pending' as const;
     const found = bookings.slice(0, 10).map(booking => {
       const existing = Object.values(cal.appointments).find(v => v.uid === booking.uid);
       const department = booking.metadata?.clinicDepartment === 'pediatrics' ? 'pediatrics' : 'adult';
@@ -270,6 +272,7 @@ async function lookupOwn(session: string): Promise<CalResult> {
     return found;
   });
   if (!appointments) return { status: 'verification_required' };
+  if (appointments === 'operation_pending') return { status: 'outcome_unknown' };
   return { status: appointments.length ? 'found' : 'not_found', message: appointments.length ? 'Upcoming or awaiting-confirmation appointments for the verified contact.' : 'No upcoming or awaiting-confirmation appointments were found for the verified contact. This does not search past or cancelled history.', appointments, ...(appointments.length === 1 ? { appointment: appointments[0] } : {}) };
 }
 async function change(session: string, body: Record<string, unknown>, kind: 'reschedule' | 'cancel'): Promise<CalResult> {

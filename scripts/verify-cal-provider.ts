@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
-import { createClinicSession, getClinicSession } from '../lib/clinic-booking';
+import { createClinicSession, getClinicSession } from '../lib/clinic-session';
 import { setClinicIdentityContact } from '../lib/clinic-identity';
 import { withClinicState } from '../lib/clinic-store';
 import { bindClinicChannel } from '../lib/clinic-events';
 import { getScenarioTools } from '../lib/agent-tools';
 
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'cal-provider-test-secret';
-process.env.CLINIC_BOOKING_PROVIDER = 'cal';
 process.env.CAL_API_KEY = 'cal_test_only';
 process.env.CAL_EVENT_TYPE_ID = '42';
 delete process.env.REDIS_URL;

@@ -28,7 +28,7 @@ export interface AgentResponse {
   state: string;
   clinicSession?: string;
   bookingEnabled?: boolean;
-  clinicProvider?: 'stub' | 'cal';
+  clinicProvider?: 'cal';
   rtmUpdates?: boolean;
 }
 

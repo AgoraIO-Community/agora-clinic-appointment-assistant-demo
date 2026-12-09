@@ -1,9 +1,8 @@
-import { clinicProvider } from './cal-provider';
 import { formatSlot } from './clinic-schedule';
 import { withClinicState, type ClinicState } from './clinic-store';
 
 function offerFor(state: ClinicState) {
-  return clinicProvider() === 'cal' ? state.call.cal?.offer : state.call.offer;
+  return state.call.cal?.offer;
 }
 
 export function getClinicWorkspace(session: string) {
@@ -30,7 +29,7 @@ export function selectClinicOpening(session: string, slotId?: unknown) {
       return { status: 'invalid_request', message: 'Use an opening from the current availability.' };
     }
     const operation = state.call.cal?.operation;
-    if (state.call.request?.status === 'pending' || operation?.status === 'pending' || operation?.status === 'uncertain') {
+    if (operation?.status === 'pending' || operation?.status === 'uncertain') {
       return { status: 'booking_pending', message: 'Check the original appointment request before choosing another time.' };
     }
     const offer = offerFor(state);
@@ -44,7 +43,6 @@ export function selectClinicOpening(session: string, slotId?: unknown) {
     }
     if (slotId !== undefined) {
       state.call.slotChoice = selectedSlot;
-      if (state.call.request?.status === 'complete' && state.call.request.result.status === 'selection_changed') delete state.call.request;
     }
     return {
       status: 'selected', selectedSlot, department: offer.search.department, visitType: offer.search.visitType,
