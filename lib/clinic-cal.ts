@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { calConfig, calRequest, CalError, listOwnCalBookings, ownedCalBooking, record, type CalBooking } from './cal-provider';
 import { withClinicState } from './clinic-store';
 import { CLINIC_TIME_ZONE, CLINIC_AVAILABILITY_WINDOW_DAYS, CLINIC_CAL_MAX_SEARCH_DAYS, type Appointment, type Slot, type SlotSearch, type ClinicDepartment, type VisitType } from './clinic-schedule';
@@ -46,16 +47,30 @@ function writeFailure(error: unknown): CalResult {
   return error instanceof CalError && !error.uncertain && error.status < 500
     ? safeFailure(error) : safeFailure(new CalError(503, true));
 }
-async function storeBooking(session: string, booking: CalBooking, department: ClinicDepartment, visitType: VisitType, reference?: string, operationId?: string) {
+async function storeBooking(session: string, booking: CalBooking, department: ClinicDepartment, visitType: VisitType, reference: string | undefined, update: { operationId: string } | { refresh: StoredAppointment }) {
   return withClinicState(session, state => {
     const cal = state.call.cal ??= initial();
+    const operationId = 'operationId' in update ? update.operationId : undefined;
     if (state.call.contact?.email !== booking.attendees[0].email || (operationId && cal.operation?.id !== operationId)) throw new CalError(409, true);
     const item = appointment(booking, department, visitType, reference);
+    let invalidateOffer = true;
+    if ('refresh' in update) {
+      const previous = update.refresh;
+      const grant = state.call.identity?.grant;
+      if (!previous.createdHere && (grant?.email !== previous.email || grant.expiresAt <= Date.now())) throw new CalError(403);
+      if (cal.selected !== reference || !isDeepStrictEqual(cal.appointments[item.reference], previous)) throw new CalError(409);
+      // A read of the same visit must preserve the replacement offer and any search in flight.
+      invalidateOffer = booking.uid !== previous.uid || item.id !== previous.appointment.id
+        || item.endsAt !== previous.appointment.endsAt || item.status !== previous.appointment.status
+        || item.reasonForVisit !== previous.appointment.reasonForVisit;
+    }
     cal.appointments[item.reference] = { uid: booking.uid, email: booking.attendees[0].email, appointment: item, notesRecorded: savedDetailsMatch(booking, { department, visitType, reasonForVisit: normalizeVisitReason(booking.metadata?.clinicReasonForVisit) || undefined }), createdHere: cal.appointments[item.reference]?.createdHere ?? (Boolean(operationId) && cal.operation?.kind === 'book') };
     cal.selected = item.reference;
-    delete cal.offer;
-    delete state.call.slotChoice;
-    state.call.availabilityRequest = (state.call.availabilityRequest ?? 0) + 1;
+    if (invalidateOffer) {
+      delete cal.offer;
+      delete state.call.slotChoice;
+      state.call.availabilityRequest = (state.call.availabilityRequest ?? 0) + 1;
+    }
     return item;
   });
 }
@@ -192,7 +207,7 @@ async function book(session: string, body: Record<string, unknown>): Promise<Cal
     } });
     const saved = ownedCalBooking(response.data, start.contact.email);
     if (!saved || saved.start !== start.selected.startsAt && Date.parse(saved.start) !== Date.parse(start.selected.startsAt) || !savedDetailsMatch(saved, start.bookingDetails)) throw new CalError(502, true);
-    const item = await storeBooking(session, saved, start.search.department, start.search.visitType, undefined, start.id);
+    const item = await storeBooking(session, saved, start.search.department, start.search.visitType, undefined, { operationId: start.id });
     return finish(session, start.id, { status: item.status === 'pending' ? 'awaiting_confirmation' : 'booked', appointment: item });
   } catch (error) {
     const result: CalResult = error instanceof CalError && !error.uncertain && [400, 409, 422].includes(error.status)
@@ -218,7 +233,7 @@ async function checkBooking(session: string): Promise<CalResult> {
     if (operation.bookingDetails && !savedDetailsMatch(candidate, operation.bookingDetails)) return { status: 'outcome_unknown', message: 'The appointment details are not yet confirmed. Check the original request or contact staff; do not submit another booking.' };
     const department = candidate.metadata?.clinicDepartment === 'pediatrics' ? 'pediatrics' : 'adult';
     const visitType = candidate.metadata?.clinicVisitType === 'follow_up' ? 'follow_up' : 'general_consultation';
-    const item = await storeBooking(session, candidate, department, visitType, undefined, operation.id);
+    const item = await storeBooking(session, candidate, department, visitType, undefined, { operationId: operation.id });
     return finish(session, operation.id, { status: item.status === 'pending' ? 'awaiting_confirmation' : 'booked', appointment: item });
   }
   const selected = await current(session, operation.reference);
@@ -232,7 +247,7 @@ async function checkBooking(session: string): Promise<CalResult> {
   }
   if (!booking || (operation.kind === 'cancel' ? booking.status !== 'cancelled' : 'cal:' + new Date(booking.start).toISOString() !== operation.slotId)
     || (operation.kind === 'reschedule' && operation.bookingDetails && !savedDetailsMatch(booking, operation.bookingDetails))) return { status: 'outcome_unknown' };
-  const item = await storeBooking(session, booking, selected.appointment.department, selected.appointment.visitType, selected.appointment.reference, operation.id);
+  const item = await storeBooking(session, booking, selected.appointment.department, selected.appointment.visitType, selected.appointment.reference, { operationId: operation.id });
   return finish(session, operation.id, { status: operation.kind === 'cancel' ? 'cancelled' : 'rescheduled', appointment: item });
 }
 async function showCurrent(session: string): Promise<CalResult> {
@@ -241,7 +256,7 @@ async function showCurrent(session: string): Promise<CalResult> {
   const response = await calRequest('bookings/' + encodeURIComponent(selected.uid));
   const booking = ownedCalBooking(response.data, selected.email);
   if (!booking) return { status: 'not_found' };
-  const item = await storeBooking(session, booking, selected.appointment.department, selected.appointment.visitType, selected.appointment.reference);
+  const item = await storeBooking(session, booking, selected.appointment.department, selected.appointment.visitType, selected.appointment.reference, { refresh: selected });
   return { status: 'found', appointment: item };
 }
 async function lookupOwn(session: string): Promise<CalResult> {
@@ -298,25 +313,29 @@ async function change(session: string, body: Record<string, unknown>, kind: 'res
     return { id, selected, replacement };
   });
   if ('result' in start) return start.result!;
+  let writeStarted = false;
   try {
     const fresh = ownedCalBooking((await calRequest('bookings/' + encodeURIComponent(start.selected.uid))).data, start.selected.email);
     if (!fresh) return finish(session, start.id, { status: 'not_found' });
     if (fresh.status === 'cancelled') {
-      const item = await storeBooking(session, fresh, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, start.id);
+      const item = await storeBooking(session, fresh, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, { operationId: start.id });
       return finish(session, start.id, { status: 'cancelled', appointment: item });
     }
     if (Date.parse(fresh.start) !== Date.parse(start.selected.appointment.startsAt)
       || (kind === 'reschedule' && start.selected.notesRecorded && !savedDetailsMatch(fresh, start.selected.appointment))) {
-      const item = await storeBooking(session, fresh, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, start.id);
+      const item = await storeBooking(session, fresh, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, { operationId: start.id });
       return finish(session, start.id, { status: 'appointment_changed', appointment: item, message: 'The appointment changed outside this call. Read the updated details and get confirmation again.' });
     }
+    writeStarted = true;
     const response = await calRequest('bookings/' + encodeURIComponent(start.selected.uid) + '/' + kind, { method: 'POST', body: kind === 'cancel' ? { cancellationReason: 'Caller confirmed cancellation in the clinic demo.' } : { start: start.replacement!.startsAt, rescheduledBy: start.selected.email, reschedulingReason: 'Caller confirmed a replacement time in the clinic demo.' } });
     const booking = ownedCalBooking(response.data, start.selected.email);
     if (!booking || (kind === 'cancel' ? booking.status !== 'cancelled' : Date.parse(booking.start) !== Date.parse(start.replacement!.startsAt))
       || (kind === 'reschedule' && start.selected.notesRecorded && !savedDetailsMatch(booking, start.selected.appointment))) throw new CalError(502, true);
-    const item = await storeBooking(session, booking, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, start.id);
+    const item = await storeBooking(session, booking, start.selected.appointment.department, start.selected.appointment.visitType, start.selected.appointment.reference, { operationId: start.id });
     return finish(session, start.id, { status: kind === 'cancel' ? 'cancelled' : item.status === 'pending' ? 'awaiting_confirmation' : 'rescheduled', appointment: item });
-  } catch (error) { return finish(session, start.id, writeFailure(error)); }
+  } catch (error) {
+    return finish(session, start.id, writeStarted ? writeFailure(error) : safeFailure(error));
+  }
 }
 export async function calClinicAction(session: string, body: Record<string, unknown>): Promise<CalResult> {
   try {

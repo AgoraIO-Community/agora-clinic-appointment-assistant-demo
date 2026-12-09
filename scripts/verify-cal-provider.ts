@@ -17,6 +17,7 @@ const booked = new Map<string, Record<string, unknown>>();
 const requests: { path: string; method: string; body: Record<string, unknown> }[] = [];
 let timeoutCreate = false;
 let timeoutReschedule = false;
+let failNextBookingRead = false;
 let wrongOwnerResponse = false;
 let dropNotes = false;
 let omitSummaryNotes = false;
@@ -47,6 +48,10 @@ globalThis.fetch = async (input, init) => {
   }
   const match = url.pathname.match(/^\/v2\/bookings\/([^/]+)(?:\/(reschedule|cancel))?$/);
   if (match) {
+    if (method === 'GET' && failNextBookingRead) {
+      failNextBookingRead = false;
+      return new Response(null, { status: 503 });
+    }
     const existing = booked.get(match[1]);
     assert.ok(existing);
     if (match[2] === 'reschedule') {
@@ -121,12 +126,29 @@ try {
   assert.equal((await call(returning.token, { action: 'receipt' })).appointment, null);
   assert.equal((await call(returning.token, { action: 'cancel', input: { reference: own.appointment.reference, confirmed: true } })).status, 'verification_required');
   const replacement = (await call(alice.token, search)).options[1];
-  const moved = await call(alice.token, { action: 'reschedule', input: { reference: first.appointment.reference, slotId: replacement.id, confirmed: true } });
+  const move = { action: 'reschedule', input: { reference: first.appointment.reference, slotId: replacement.id, confirmed: true } };
+  assert.equal((await call(alice.token, { action: 'select_slot', slotId: replacement.id })).status, 'selected');
+  const offered = await call(alice.token, { action: 'receipt' });
+  assert.equal((await call(alice.token, { action: 'current_appointment' })).status, 'found');
+  const refreshed = await call(alice.token, { action: 'receipt' });
+  assert.deepEqual(refreshed.options, offered.options);
+  assert.equal(refreshed.selectedSlot?.id, replacement.id);
+  const beforeMove = requests.length;
+  failNextBookingRead = true;
+  assert.equal((await call(alice.token, move)).status, 'provider_unavailable');
+  assert.deepEqual(requests.slice(beforeMove).map(r => r.method), ['GET']);
+  const moved = await call(alice.token, move);
+  assert.equal(requests.slice(beforeMove).filter(r => r.method === 'POST').length, 1);
   assert.equal(moved.status, 'rescheduled');
   assert.equal(moved.appointment.id, replacement.id);
   assert.equal(moved.appointment.reasonForVisit, 'Routine follow-up requested by caller.');
   const cancel = { action: 'cancel', input: { reference: first.appointment.reference, confirmed: true } };
+  const beforeCancel = requests.length;
+  failNextBookingRead = true;
+  assert.equal((await call(alice.token, cancel)).status, 'provider_unavailable');
+  assert.deepEqual(requests.slice(beforeCancel).map(r => r.method), ['GET']);
   assert.equal((await call(alice.token, cancel)).status, 'cancelled');
+  assert.equal(requests.slice(beforeCancel).filter(r => r.method === 'POST').length, 1);
   const afterCancel = requests.length;
   assert.equal((await call(alice.token, cancel)).status, 'cancelled');
   assert.equal(requests.length, afterCancel);
