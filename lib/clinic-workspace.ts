@@ -1,4 +1,4 @@
-import { formatSlot } from './clinic-schedule';
+import { fitsClinicHours, formatSlot } from './clinic-schedule';
 import { withClinicState, type ClinicState } from './clinic-store';
 
 function offerFor(state: ClinicState) {
@@ -9,7 +9,7 @@ export function getClinicWorkspace(session: string) {
   return withClinicState(session, state => {
     const offer = offerFor(state);
     const active = offer && offer.expires > Date.now();
-    const options = active ? offer.options.filter(slot => Date.parse(slot.startsAt) > Date.now()) : [];
+    const options = active ? offer.options.filter(slot => fitsClinicHours(slot) && Date.parse(slot.startsAt) > Date.now()) : [];
     const selectedSlot = options.find(slot => slot.id === state.call.slotChoice?.id);
     return {
       options, selectedSlot: selectedSlot ?? null,
@@ -38,10 +38,11 @@ export function selectClinicOpening(session: string, slotId?: unknown) {
       return { status: 'search_again', message: 'Refresh availability before selecting an opening.' };
     }
     const selectedSlot = offer.options.find(slot => slot.id === (slotId ?? state.call.slotChoice?.id));
-    if (!selectedSlot || Date.parse(selectedSlot.startsAt) <= Date.now()) {
+    if (!selectedSlot || !fitsClinicHours(selectedSlot) || Date.parse(selectedSlot.startsAt) <= Date.now()) {
       return { status: 'selection_unavailable', message: 'Choose an opening from the current availability.' };
     }
     if (slotId !== undefined) {
+      if (offer.review && offer.review.slotId !== selectedSlot.id) delete offer.review;
       state.call.slotChoice = selectedSlot;
     }
     return {

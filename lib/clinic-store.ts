@@ -8,6 +8,7 @@ export interface ClinicState {
     rtm?: { channel: string; revision: number };
     cal?: import('./clinic-cal').CalCallState;
     slotChoice?: Slot;
+    lastBookingReplyTurn?: number;
     availabilityRequest?: number;
     availabilityPending?: number;
     frontDeskUntil?: number;

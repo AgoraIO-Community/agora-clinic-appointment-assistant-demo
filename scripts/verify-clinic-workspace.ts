@@ -1,3 +1,4 @@
+import { nextClinicTestDay } from './clinic-test-fixtures';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { NextRequest } from 'next/server';
@@ -7,7 +8,7 @@ import { summarizeClinicAvailability } from '../lib/clinic-availability';
 import { getClinicWorkspace, selectClinicOpening } from '../lib/clinic-workspace';
 import { withClinicState } from '../lib/clinic-store';
 import { calClinicAction } from '../lib/clinic-cal';
-import { clinicSearchDateRange, type Slot, type SlotSearch } from '../lib/clinic-schedule';
+import { fitsClinicHours, clinicSearchDateRange, type Slot, type SlotSearch } from '../lib/clinic-schedule';
 
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'workspace-fixture-secret';
 process.env.CAL_API_KEY = 'cal_workspace_fixture';
@@ -43,7 +44,14 @@ async function main() {
     const acrossDays = summarizeClinicAvailability(['10', '11', '12', '13'].map(day => sample('09:00', '2030-01-' + day)));
     assert.equal(acrossDays.days.length, 3); assert.equal(acrossDays.moreDates, true);
     assert.equal(summarizeClinicAvailability([], true).truncated, true);
-    const fixtureDay = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    for (const time of ['00:00', '00:30', '01:00', '08:30', '16:45', '17:00'])
+      assert.equal(fitsClinicHours(sample(time)), false, time);
+    const late = sample('16:30');
+    assert.equal(fitsClinicHours({ ...late, endsAt: '2030-01-11T05:00:00Z' }), false, 'A visit crossing midnight exceeds closing time');
+    assert.equal(fitsClinicHours(sample('09:00')), true);
+    assert.equal(fitsClinicHours(sample('16:30')), true);
+    assert.equal(fitsClinicHours(sample('10:00', '2030-01-12')), false, 'Saturday');
+    const fixtureDay = nextClinicTestDay();
     let slotData: Record<string, { start: string; end: string }[]> = {};
     globalThis.fetch = async (input, init) => {
       assert.equal(new URL(String(input)).pathname, '/v2/slots'); assert.equal(init?.method, 'GET');
@@ -55,6 +63,11 @@ async function main() {
     slotData = { [fixtureDay]: ['14:00', '14:30', '15:00', '19:00', '20:00'].map(time => {
       const start = `${fixtureDay}T${time}:00Z`; return { start, end: new Date(Date.parse(start) + 30 * 60000).toISOString() };
     }) };
+    // 05:00Z is midnight in Boston in winter and 1 AM in summer.
+    const night = fixtureDay + 'T05:00:00Z';
+    slotData[fixtureDay].unshift({ start: night, end: fixtureDay + 'T05:30:00Z' });
+    const morning = await calClinicAction('friday-morning', { action: 'search', ...search, date: fixtureDay, period: 'morning' });
+    assert.ok(morning.options?.length && morning.options.every(s => s.time >= '09:00' && s.time < '12:00'));
     const token = createClinicSession(); const session = getClinicSession(token)!;
     const results = await calClinicAction(session, { action: 'search', ...search });
     const workspace = await getClinicWorkspace(session);
@@ -88,7 +101,7 @@ async function main() {
       return new Promise<Response>(resolve => pending.push(resolve));
     };
     const waitFor = async (count: number) => { while (pending.length < count) await setImmediate(); };
-    const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    const day = nextClinicTestDay();
     const calSlot = (hour: string) => ({ start: day + 'T' + hour + ':00:00Z', end: day + 'T' + hour + ':30:00Z' });
     const respond = (index: number, hour: string) => pending[index](new Response(JSON.stringify({ status: 'success', data: { [day]: [calSlot(hour)] } }), { status: 200 }));
     const calSession = 'cal-workspace-race';

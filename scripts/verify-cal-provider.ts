@@ -1,3 +1,4 @@
+import { nextClinicTestDay } from './clinic-test-fixtures';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
@@ -22,7 +23,7 @@ let wrongOwnerResponse = false;
 let dropNotes = false;
 let omitSummaryNotes = false;
 let changedRescheduleNotes: 'drop' | 'change' | undefined;
-const nextDay = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+const nextDay = nextClinicTestDay();
 const starts = ['15:00:00Z', '16:00:00Z', '17:00:00Z'].map(time => nextDay + 'T' + time);
 const end = (start: string) => new Date(Date.parse(start) + 30 * 60000).toISOString();
 const success = (data: unknown, extra = {}) => new Response(JSON.stringify({ status: 'success', data, ...extra }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -83,6 +84,13 @@ async function call(token: string, body: Record<string, unknown>) {
   assert.equal(response.status, 200);
   return response.json();
 }
+let replyTurn = 0;
+async function approve(token: string, booking: Record<string, unknown>) {
+  const review = await call(token, { ...booking, confirmed: false });
+  assert.equal(review.status, 'confirmation_required');
+  const result = await call(token, { action: 'booking_reply', readBack: review.readBack, reply: 'Yes, please.', turnId: ++replyTurn });
+  assert.equal(result.status, 'confirmed');
+}
 const search = { action: 'search', department: 'adult', visitType: 'general_consultation' };
 async function main() {
 try {
@@ -96,6 +104,20 @@ try {
     assert.equal((await call(alice.token, { ...booking, reasonForVisit: invalid })).status, 'invalid_request');
     assert.equal(requests.length, beforeInvalid, 'Invalid reason must not reach the provider');
   }
+  const review = await call(alice.token, booking);
+  assert.equal(review.status, 'confirmation_required', 'A model confirmation alone cannot book');
+  const answer = (readBack: string, reply: string) => call(alice.token, { action: 'booking_reply', readBack, reply, turnId: ++replyTurn });
+  for (const reply of ['Just put cough for three days.', 'Twelve AM.', 'Yes, but change the time.', 'No.']) {
+    assert.equal((await answer(review.readBack, reply)).status, 'review_required');
+    assert.equal((await call(alice.token, booking)).status, 'confirmation_required');
+  }
+  assert.equal((await answer('Shall I book this appointment?', 'Yes.')).status, 'review_required', 'A partial read-back cannot authorize booking');
+  await approve(alice.token, booking);
+  const changed = { ...booking, reasonForVisit: 'A different reason' };
+  assert.equal((await call(alice.token, changed)).status, 'confirmation_required');
+  assert.equal((await answer(review.readBack, 'Yes.')).status, 'review_required');
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0);
+  await approve(alice.token, booking);
   const before = requests.length;
   const [first, duplicate] = await Promise.all([call(alice.token, booking), call(alice.token, booking)]);
   assert.equal(first.status, 'booked');
@@ -157,6 +179,7 @@ try {
   const available = (await call(uncertain.token, search)).options[0];
   timeoutCreate = true;
   const uncertainBook = { ...booking, slotId: available.id };
+  await approve(uncertain.token, uncertainBook);
   assert.equal((await call(uncertain.token, uncertainBook)).status, 'outcome_unknown');
   const afterUnknown = requests.length;
   assert.equal((await call(uncertain.token, { ...uncertainBook, reasonForVisit: 'Changed while pending' })).status, 'booking_conflict');
@@ -173,12 +196,14 @@ try {
   timeoutReschedule = false;
   const omitted = await session();
   await call(omitted.token, search);
+  await approve(omitted.token, { ...booking, reasonForVisit: '' });
   const withoutReason = await call(omitted.token, { ...booking, reasonForVisit: '{{args.reasonForVisit}}' });
   assert.equal(withoutReason.status, 'booked');
   assert.equal(withoutReason.appointment.reasonForVisit, undefined);
   assert.deepEqual(requests.filter(r => r.path === '/v2/bookings' && r.method === 'POST').at(-1)!.body.bookingFieldsResponses, { notes: 'Visit: Adult care — Initial visit' });
   const summaryOnly = await session();
   await call(summaryOnly.token, search);
+  await approve(summaryOnly.token, booking);
   omitSummaryNotes = true;
   assert.equal((await call(summaryOnly.token, booking)).status, 'outcome_unknown');
   const fullDetails = await call(summaryOnly.token, { action: 'booking_status', slotId: booking.slotId });
@@ -187,6 +212,7 @@ try {
   omitSummaryNotes = false;
   const stripped = await session();
   await call(stripped.token, search);
+  await approve(stripped.token, booking);
   dropNotes = true;
   assert.equal((await call(stripped.token, booking)).status, 'outcome_unknown');
   assert.equal((await call(stripped.token, { action: 'booking_status', slotId: booking.slotId })).status, 'outcome_unknown');
@@ -194,6 +220,7 @@ try {
   for (const behavior of ['drop', 'change'] as const) {
     const moving = await session();
     await call(moving.token, search);
+    await approve(moving.token, booking);
     const initial = await call(moving.token, booking);
     assert.equal(initial.status, 'booked');
     const movedSlot = (await call(moving.token, search)).options[1];
@@ -210,6 +237,7 @@ try {
   }
   const tainted = await session();
   await call(tainted.token, search);
+  await approve(tainted.token, booking);
   wrongOwnerResponse = true;
   assert.equal((await call(tainted.token, booking)).status, 'outcome_unknown');
   assert.equal((await call(tainted.token, { action: 'receipt' })).appointment, null);

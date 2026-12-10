@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getClinicSession } from '@/lib/clinic-session';
 import { CLINIC_FRONT_DESK } from '@/lib/clinic-schedule';
 import { calConfig } from '@/lib/cal-provider';
-import { calClinicAction, getCalReceipt } from '@/lib/clinic-cal';
+import { calClinicAction, getCalReceipt, recordClinicBookingReply } from '@/lib/clinic-cal';
 import { getClinicVerificationSummary, handleClinicIdentityAction } from '@/lib/clinic-identity';
 import { notifyClinicChange } from '@/lib/clinic-events';
 import { withClinicState } from '@/lib/clinic-store';
@@ -18,6 +18,7 @@ export async function POST(request: NextRequest) {
     const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
     if (!session) return response({ error: 'The session has expired.' }, 401);
     calConfig();
+    if (body.action === 'booking_reply') return response(await recordClinicBookingReply(session, body));
     if (body.action === 'receipt') {
       return response({ ...await getCalReceipt(session), ...await getClinicWorkspace(session), verification: await getClinicVerificationSummary(session) });
     }

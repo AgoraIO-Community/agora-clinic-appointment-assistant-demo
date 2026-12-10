@@ -151,7 +151,7 @@ export async function POST(request: NextRequest) {
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
           params: {
             max_tokens: 1024,
-            temperature: 0.7,
+            temperature: 0.2,
             top_p: 0.95,
           },
         }),

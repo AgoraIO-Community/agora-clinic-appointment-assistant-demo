@@ -1,11 +1,12 @@
+import { nextClinicTestDay } from './clinic-test-fixtures';
 import assert from 'node:assert/strict';
-import { calClinicAction, getCalReceipt } from '../lib/clinic-cal';
+import { calClinicAction, getCalReceipt, recordClinicBookingReply } from '../lib/clinic-cal';
 import { setClinicIdentityContact } from '../lib/clinic-identity';
 import { withClinicState } from '../lib/clinic-store';
 
 const originalFetch = globalThis.fetch;
 const originalEnv = { ...process.env };
-const start = new Date(Date.now() + 2 * 86400000).toISOString();
+const start = nextClinicTestDay() + 'T15:00:00.000Z';
 const end = new Date(Date.parse(start) + 30 * 60000).toISOString();
 const contact = { patientName: 'Privacy Demo', email: 'privacy@example.test' };
 const providerBooking = { uid: 'private-booking', eventTypeId: 42, start, end, status: 'accepted', attendees: [{ name: contact.patientName, email: contact.email }] };
@@ -48,6 +49,12 @@ async function grant(session: string) {
   await withClinicState(session, state => { state.call.identity = { grant: { email: contact.email, expiresAt: Date.now() + 60_000 } }; });
 }
 
+async function approve(session: string) {
+  const review = await calClinicAction(session, { ...book, confirmed: false });
+  assert.equal(review.status, 'confirmation_required');
+  assert.equal((await recordClinicBookingReply(session, { readBack: review.readBack, turnId: 2, reply: 'Yes, book it.' })).status, 'confirmed');
+}
+
 async function main() {
   try {
     reset();
@@ -61,6 +68,7 @@ async function main() {
     reset();
     await setClinicIdentityContact('unknown', contact);
     await calClinicAction('unknown', search);
+    await approve('unknown');
     mode = 'bad-json';
     assert.equal((await calClinicAction('unknown', book)).status, 'outcome_unknown');
     const beforeRetry = requests.length;
@@ -74,6 +82,7 @@ async function main() {
     reset();
     await setClinicIdentityContact('changed-during-book', contact);
     await calClinicAction('changed-during-book', search);
+    await approve('changed-during-book');
     mode = 'deferred-book';
     let release!: () => void;
     gate = new Promise<void>(resolve => { release = resolve; });

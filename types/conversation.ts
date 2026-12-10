@@ -47,6 +47,7 @@ export interface ConversationComponentProps {
   onBuild: import('react').MouseEventHandler<HTMLButtonElement>;
   startupError?: string;
   feedback?: ReactNode;
+  clinicSession?: string;
   clinicReceipt?: ConversationPanelProps['agentRun'];
   onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;

@@ -2,7 +2,7 @@ import { getConversationContext } from '../lib/prompt-context';
 import assert from 'node:assert/strict';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
 import { getScenarioPresentation } from '../lib/presentation';
-import { formatAssistantTranscript, normalizeTranscriptSpacing } from '../lib/conversation';
+import { formatAssistantTranscript, normalizeSpokenTimeList, normalizeTranscriptSpacing } from '../lib/conversation';
 const config = getScenarioConfig();
 assert.equal(config.id, "05-medical-triage-booking");
 assert.equal(getScenarioPresentation().id, config.id);
@@ -52,3 +52,10 @@ assert.equal(formatAssistantTranscript(formatted), formatted);
 assert.equal(formatAssistantTranscript('1. **Tomorrow morning** at the clinicCould you come in?'), '1. Tomorrow morning at the clinic\n\nCould you come in?');
 assert.equal(formatAssistantTranscript('Doctor Will Smith is available.'), 'Doctor Will Smith is available.');
 console.log('Clinic transcript formatting checks passed.');
+
+assert.match(getScenarioPrompt(), /daughter or son can refer to an adult/);
+assert.match(getScenarioPrompt(config.id, true), /skip Markdown, bullets/);
+assert.equal(normalizeSpokenTimeList('Times:- 12 AM- 12:30 AM- 1 AMWhich works?'), 'Times: 12 AM, 12:30 AM, 1 AM. Which works?');
+assert.equal(normalizeSpokenTimeList('9 AM - 11 AM'), '9 AM - 11 AM');
+
+assert.equal(normalizeSpokenTimeList('9 AM,9:30 AM, or 10 AM'), '9 AM, 9:30 AM, or 10 AM');

@@ -63,7 +63,7 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
         additionalProperties: false,
       },
     }),
-    tool('book', 'book_clinic_appointment', 'Submit the selected opening only after the caller confirms the appointment details.', {
+    tool('book', 'book_clinic_appointment', 'Prepare a read-back with confirmed false. Read the returned readBack verbatim and wait for the caller. Submit the identical details with confirmed true only after explicit agreement.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },

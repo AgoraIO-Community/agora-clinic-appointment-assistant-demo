@@ -1,20 +1,21 @@
+import { BOOKING_QUESTION, agreesToBook, spokenWords } from './clinic-consent';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { calConfig, calRequest, CalError, listOwnCalBookings, ownedCalBooking, record, type CalBooking } from './cal-provider';
 import { withClinicState } from './clinic-store';
-import { CLINIC_TIME_ZONE, CLINIC_AVAILABILITY_WINDOW_DAYS, CLINIC_CAL_MAX_SEARCH_DAYS, type Appointment, type Slot, type SlotSearch, type ClinicDepartment, type VisitType } from './clinic-schedule';
+import { fitsClinicHours, CLINIC_DEPARTMENTS, VISIT_TYPES, CLINIC_TIME_ZONE, CLINIC_AVAILABILITY_WINDOW_DAYS, CLINIC_CAL_MAX_SEARCH_DAYS, type Appointment, type Slot, type SlotSearch, type ClinicDepartment, type VisitType } from './clinic-schedule';
 import { getVerifiedClinicEmail } from './clinic-identity';
 import { clinicBookingNotes, normalizeVisitReason } from './clinic-intake';
 import { MAX_WORKSPACE_SLOTS, OFFER_LIFETIME_MS, summarizeClinicAvailability, type ClinicAvailability } from './clinic-availability';
 
 type StoredAppointment = { uid: string; email: string; appointment: Appointment; createdHere: boolean; notesRecorded?: boolean };
 type Operation = { id: string; kind: 'book' | 'reschedule' | 'cancel'; slotId?: string; reference?: string; status: 'pending' | 'uncertain' | 'complete'; result?: CalResult; startedAt: number; bookingDetails?: Pick<Appointment, 'department' | 'visitType' | 'reasonForVisit'> };
-export type CalResult = { status: string; appointment?: Appointment; appointments?: Appointment[]; options?: Slot[]; matches?: boolean; message?: string; availability?: ClinicAvailability };
+export type CalResult = { status: string; appointment?: Appointment; appointments?: Appointment[]; options?: Slot[]; matches?: boolean; message?: string; readBack?: string; availability?: ClinicAvailability };
 export type CalCallState = {
   appointments: Record<string, StoredAppointment>;
   selected?: string;
   foundReferences?: string[];
-  offer?: { search: SlotSearch; options: Slot[]; expires: number; truncated?: boolean; previousReference?: string };
+  offer?: { search: SlotSearch; options: Slot[]; expires: number; truncated?: boolean; previousReference?: string; review?: { slotId: string; readBack: string; approved: boolean } };
   operation?: Operation;
 };
 const initial = (): CalCallState => ({ appointments: {} });
@@ -134,7 +135,7 @@ async function search(session: string, body: Record<string, unknown>): Promise<C
         const raw = record(value);
         if (typeof raw.start !== 'string' || typeof raw.end !== 'string' || !Number.isFinite(Date.parse(raw.start)) || !Number.isFinite(Date.parse(raw.end)) || Date.parse(raw.end) <= Date.parse(raw.start)) throw new CalError(502);
         const option = slot(raw.start, raw.end, search.department);
-        if (Date.parse(option.startsAt) > now && !search.avoidTimes.includes(option.time) && !candidates.some(existing => existing.id === option.id)) candidates.push(option);
+        if (fitsClinicHours(option) && Date.parse(option.startsAt) > now && !search.avoidTimes.includes(option.time) && !candidates.some(existing => existing.id === option.id)) candidates.push(option);
       }
     }
     candidates.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -165,7 +166,7 @@ async function search(session: string, body: Record<string, unknown>): Promise<C
   }
 }
 async function book(session: string, body: Record<string, unknown>): Promise<CalResult> {
-  if (body.confirmed !== true || typeof body.slotId !== 'string') return { status: 'confirmation_required' };
+  if (typeof body.confirmed !== 'boolean' || typeof body.slotId !== 'string') return { status: 'confirmation_required' };
   const reasonForVisit = normalizeVisitReason(body.reasonForVisit);
   if (reasonForVisit === null) return { status: 'invalid_request', message: 'Use a short reason for the visit, up to 240 characters, or leave it blank.' };
   const verified = await getVerifiedClinicEmail(session);
@@ -190,7 +191,17 @@ async function book(session: string, body: Record<string, unknown>): Promise<Cal
     }
     const offer = cal.offer;
     const selected = offer?.options.find(s => s.id === body.slotId);
-    if (!offer || !selected || offer.expires < Date.now() || offer.search.department !== body.department || offer.search.visitType !== body.visitType) return { result: { status: 'search_again' } };
+    if (!offer || !selected || !fitsClinicHours(selected) || Date.parse(selected.startsAt) <= Date.now() || offer.expires < Date.now() || offer.search.department !== body.department || offer.search.visitType !== body.visitType) return { result: { status: 'search_again' } };
+    const when = new Intl.DateTimeFormat('en-US', {
+      timeZone: CLINIC_TIME_ZONE, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    }).format(new Date(selected.startsAt));
+    const readBack = `For ${contact.patientName}, I have your ${VISIT_TYPES[offer.search.visitType].toLowerCase()} with ${CLINIC_DEPARTMENTS[offer.search.department]} on ${when} Boston time. `
+      + (reasonForVisit ? `The reason is ${reasonForVisit}. ` : '') + BOOKING_QUESTION;
+    if (!body.confirmed || offer.review?.slotId !== selected.id || offer.review.readBack !== readBack || !offer.review.approved) {
+      offer.review = { slotId: selected.id, readBack, approved: false };
+      return { result: { status: 'confirmation_required', readBack, message: 'Read readBack verbatim and wait for the caller to answer.' } };
+    }
+    delete offer.review;
     const id = randomUUID();
     const bookingDetails = { department: offer.search.department, visitType: offer.search.visitType, reasonForVisit };
     cal.operation = { id, kind: 'book', slotId: selected.id, status: 'pending', startedAt: Date.now(), bookingDetails };
@@ -305,7 +316,7 @@ async function change(session: string, body: Record<string, unknown>, kind: 'res
     if (kind === 'reschedule' && selected.appointment.id === input.slotId) return { result: { status: 'rescheduled', appointment: selected.appointment } };
     const offer = cal.offer;
     const replacement = offer?.options.find(s => s.id === input.slotId);
-    if (kind === 'reschedule' && (!offer || offer.expires < Date.now() || !replacement || offer.previousReference !== selected.appointment.reference || offer.search.department !== selected.appointment.department || offer.search.visitType !== selected.appointment.visitType)) return { result: { status: 'search_again' } };
+    if (kind === 'reschedule' && (!offer || offer.expires < Date.now() || !replacement || !fitsClinicHours(replacement) || offer.previousReference !== selected.appointment.reference || offer.search.department !== selected.appointment.department || offer.search.visitType !== selected.appointment.visitType)) return { result: { status: 'search_again' } };
     const id = randomUUID();
     cal.operation = { id, kind, reference: selected.appointment.reference, slotId: replacement?.id, status: 'pending', startedAt: Date.now(),
       ...(kind === 'reschedule' && selected.notesRecorded ? { bookingDetails: { department: selected.appointment.department, visitType: selected.appointment.visitType, reasonForVisit: selected.appointment.reasonForVisit } } : {}) };
@@ -337,6 +348,21 @@ async function change(session: string, body: Record<string, unknown>, kind: 'res
     return finish(session, start.id, writeStarted ? writeFailure(error) : safeFailure(error));
   }
 }
+// Called by the signed browser session with the completed RTC turns. No calendar write here.
+export function recordClinicBookingReply(session: string, body: Record<string, unknown>) {
+  const { readBack, reply, turnId } = body;
+  if (typeof readBack !== 'string' || readBack.length > 1500 || typeof reply !== 'string' || reply.length > 500 ||
+      typeof turnId !== 'number' || !Number.isSafeInteger(turnId) || turnId < 0) return { status: 'invalid_request' };
+  return withClinicState(session, state => {
+    const offer = state.call.cal?.offer;
+    if (!offer?.review || offer.expires <= Date.now() || turnId <= (state.call.lastBookingReplyTurn ?? -1)) return { status: 'review_required' };
+    if (spokenWords(readBack) !== spokenWords(offer.review.readBack)) return { status: 'review_required' };
+    state.call.lastBookingReplyTurn = turnId;
+    offer.review.approved = agreesToBook(reply);
+    return { status: offer.review.approved ? 'confirmed' : 'review_required' };
+  });
+}
+
 export async function calClinicAction(session: string, body: Record<string, unknown>): Promise<CalResult> {
   try {
     switch (body.action) {

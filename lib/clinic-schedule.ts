@@ -26,6 +26,16 @@ export type Appointment = Slot & { reference: string; visitType: VisitType; book
 export type SlotSearch = { department: ClinicDepartment; visitType: VisitType; date: string; period: string; preferredTime: string; avoidTimes: string[] };
 export type SlotResults = { options: Slot[]; matches: boolean; availability?: import('./clinic-availability').ClinicAvailability };
 
+export function fitsClinicHours(slot: Slot) {
+  // slot.date and slot.time have already been converted to Boston local time by the provider adapter.
+  const weekday = new Date(slot.date + 'T12:00:00Z').getUTCDay();
+  const [hour, minute] = slot.time.split(':').map(Number);
+  const start = Date.parse(slot.startsAt);
+  const duration = Date.parse(slot.endsAt) - start;
+  const untilClosing = ((17 - hour) * 60 - minute) * 60000 - start % 60000;
+  return weekday >= 1 && weekday <= 5 && hour >= 9 && duration > 0 && duration <= untilClosing;
+}
+
 export function formatSlot(slot: Slot) {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: CLINIC_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric',

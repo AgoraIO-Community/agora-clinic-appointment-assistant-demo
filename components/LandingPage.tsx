@@ -495,7 +495,7 @@ export default function LandingPage() {
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={handleEndConversation}
           onBuild={openBuild}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
-          clinicReceipt={receipt}
+          clinicReceipt={receipt} clinicSession={clinicSession}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
     </ScenarioShell>

@@ -17,6 +17,13 @@ export function normalizeTranscriptSpacing(text: string): string {
 }
 
 // Speech transcripts can concatenate Markdown list items and the question that follows.
+export function normalizeSpokenTimeList(text: string) {
+  return text.replace(/:\s*-\s*\d{1,2}(?::\d{2})? [AP]M(?:\s*-\s*\d{1,2}(?::\d{2})? [AP]M)+/g,
+    list => ': ' + list.match(/\d{1,2}(?::\d{2})? [AP]M/g)!.join(', '))
+    .replace(/(\b[AP]M,)(?=\d{1,2}(?::\d{2})? [AP]M\b)/g, '$1 ')
+    .replace(/(\d{1,2}(?::\d{2})? [AP]M)(?=(?:Which|Would|Shall)\b)/g, '$1. ');
+}
+
 export function formatAssistantTranscript(text: string): string {
   return text
     .replace(/(?:\n[ \t]*|[ \t]*)([1-9]\.[ \t]+)(?=\*\*[^*\n])/g, '\n$1')
@@ -60,12 +67,13 @@ export function toMessageListItem(
 export function normalizeTranscript(
   transcript: TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>[],
   localUID: string,
+  agentUID?: string,
 ) {
   return transcript.map((item) => {
     const remappedUID = item.uid === '0' ? localUID : item.uid;
     const normalizedText =
       typeof item.text === 'string'
-        ? normalizeTranscriptSpacing(item.text)
+        ? normalizeTranscriptSpacing(String(item.uid) === agentUID ? normalizeSpokenTimeList(item.text) : item.text)
         : item.text;
     return { ...item, uid: remappedUID, text: normalizedText };
   });

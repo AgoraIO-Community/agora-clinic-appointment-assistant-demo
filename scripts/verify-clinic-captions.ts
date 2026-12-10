@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { TurnStatus, type TranscriptHelperItem, type UserTranscription, type AgentTranscription } from 'agora-agent-client-toolkit';
-import { latestClinicCaptionTurn } from '../components/clinic-caption-turn';
+import { clinicBookingReply, latestClinicCaptionTurn } from '../components/clinic-caption-turn';
 type Item = TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>;
 const user: Item = { uid: '101', turn_id: 1, stream_id: 1, _time: 1, text: 'I would like', status: TurnStatus.END, metadata: { final: false } };
 assert.equal(latestClinicCaptionTurn([user], '100')?.partial, true, 'TEXT metadata overrides helper END');
@@ -13,3 +13,10 @@ assert.notEqual(latestClinicCaptionTurn([user], '100')?.id, latestClinicCaptionT
 assert.equal(latestClinicCaptionTurn([{ ...agent, metadata: null, status: TurnStatus.IN_PROGRESS }], '100')?.partial, true);
 assert.equal(latestClinicCaptionTurn([], '100'), null);
 console.log('Clinic caption metadata adaptation checks passed.');
+
+const review = { ...agent, text: 'For Sample Caller, I have your initial visit. Shall I book this appointment?', metadata: { turn_status: TurnStatus.END } };
+const answer = { ...user, turn_id: 3, text: 'Yes, book it.', metadata: { final: true } };
+assert.deepEqual(clinicBookingReply([review, answer], '101', '100'), { turnId: 3, readBack: review.text, reply: answer.text });
+assert.equal(clinicBookingReply([review, { ...answer, metadata: { final: false } }], '101', '100'), null);
+assert.equal(clinicBookingReply([{ ...review, metadata: { turn_status: TurnStatus.INTERRUPTED } }, answer], '101', '100'), null);
+assert.equal(clinicBookingReply([{ ...review, text: 'Would you like to add a reason?' }, answer], '101', '100'), null);

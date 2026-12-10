@@ -49,7 +49,8 @@ import {
   type TurnMeasurement,
 } from '@/lib/inspection';
 import { ClinicCaptions } from './ClinicCaptions';
-import { latestClinicCaptionTurn } from './clinic-caption-turn';
+import { clinicRequest } from '@/lib/clinic-client';
+import { clinicBookingReply, latestClinicCaptionTurn } from './clinic-caption-turn';
 import type { ConversationComponentProps } from '@/types/conversation';
 
 // Cap the displayed issues list to avoid overwhelming the UI during a cascade of errors.
@@ -108,6 +109,7 @@ export default function ConversationComponent({
   startupError,
   feedback,
   clinicReceipt,
+  clinicSession,
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
@@ -484,8 +486,22 @@ export default function ConversationComponent({
   // so the transcript panel renders user messages on the correct side.
   // Also normalize punctuation spacing for display when upstream text arrives compacted.
   const transcript = useMemo(() => {
-    return normalizeTranscript(rawTranscript, String(client.uid));
-  }, [rawTranscript, client.uid]);
+    return normalizeTranscript(rawTranscript, String(client.uid), agentUID);
+  }, [rawTranscript, client.uid, agentUID]);
+
+  const reportedReply = useRef('');
+  useEffect(() => {
+    if (!clinicSession) return;
+    const reply = clinicBookingReply(transcript, String(client.uid), agentUID);
+    if (!reply) return;
+    const key = clinicSession + ':' + reply.turnId;
+    if (reportedReply.current === key) return;
+    reportedReply.current = key;
+    void clinicRequest({ action: 'booking_reply', ...reply }, clinicSession).catch(() => {
+      // The server will ask for the review again if the reply did not arrive.
+      if (reportedReply.current === key) reportedReply.current = '';
+    });
+  }, [transcript, client.uid, agentUID, clinicSession]);
 
   // Completed (END + INTERRUPTED) messages shown as history.
   // INTERRUPTED must be included — if the agent's first turn is cut off,

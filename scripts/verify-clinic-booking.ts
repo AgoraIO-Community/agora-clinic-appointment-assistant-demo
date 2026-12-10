@@ -1,3 +1,4 @@
+import { nextClinicTestDay } from './clinic-test-fixtures';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 import { getScenarioTools } from '../lib/agent-tools';
@@ -14,7 +15,7 @@ delete process.env.VERCEL_ENV;
 delete process.env.AGORA_CUSTOMER_ID;
 delete process.env.AGORA_CUSTOMER_SECRET;
 const originalFetch = globalThis.fetch;
-const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+const day = nextClinicTestDay();
 let reads = 0;
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input));
