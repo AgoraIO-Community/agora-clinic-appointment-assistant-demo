@@ -117,6 +117,7 @@ export default function LandingPage() {
   const [receiptRequest, setReceiptRequest] = useState(0);
   const [rtmUpdates, setRtmUpdates] = useState(false);
   const refreshReceipt = useCallback(() => setReceiptRequest(value => value + 1), []);
+  const snapshotSync = useRef<ReturnType<typeof createClinicSnapshotSync> | null>(null);
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -190,16 +191,25 @@ export default function LandingPage() {
       onError: setReceiptError,
       onLoading: setRefreshingReceipt,
     });
+    snapshotSync.current = sync;
     const onVisible = () => { if (document.visibilityState === 'visible') sync.refresh(); };
     window.addEventListener('focus', sync.refresh);
     document.addEventListener('visibilitychange', onVisible);
     sync.refresh();
     return () => {
+      snapshotSync.current = null;
       sync.dispose();
       window.removeEventListener('focus', sync.refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [showConversation, clinicSession, rtmClient, agoraData?.channel, receiptRequest]);
+
+  // Without server push, a voice response is an opportunity to read the committed tool result.
+  useEffect(() => {
+    if (!rtmUpdates && (ui.activity.state === 'speaking' || ui.activity.state === 'listening')) {
+      snapshotSync.current?.refresh();
+    }
+  }, [rtmUpdates, ui.activity.state]);
 
   useEffect(() => {
     if (!showConversation || !offerExpiresAt) return;
@@ -464,8 +474,12 @@ export default function LandingPage() {
         patientName={contact.patientName} checking={checkingBooking} pending={choicePending || availabilityPending}
         onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
         error={choiceError ? <>{choiceError}{retryIntent ? <Button size="sm" variant="outline" disabled={choicePending} onClick={() => void sendIntent(retryIntent)}>Retry request</Button> : null}</> : undefined}
-        verification={showConversation && clinicSession ? <ClinicVerification session={clinicSession} verification={verification}
-          available={clinicConfig?.verificationMode === 'cal_email'} onVerified={refreshReceipt} /> : undefined}
+        verification={showConversation && clinicSession ? <ClinicVerification key={verification?.expiresAt ?? clinicSession} session={clinicSession} verification={verification}
+          available={clinicConfig?.verificationMode === 'cal_email'} onRefresh={refreshReceipt} onIdentityChange={identity => {
+            if (activeClinicSession.current !== clinicSession) return;
+            setVerification(identity);
+            refreshReceipt();
+          }} /> : undefined}
         sync={showConversation && clinicSession ? <>
           <div className="clinic-sync"><span>{rtmUpdates ? 'Appointment view' : 'Manual refresh available'}</span>
           <Button size="sm" variant="ghost" disabled={refreshingReceipt} onClick={refreshReceipt}>{refreshingReceipt ? 'Refreshing…' : 'Refresh'}</Button></div>

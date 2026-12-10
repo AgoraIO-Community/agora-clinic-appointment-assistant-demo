@@ -1058,10 +1058,10 @@ html.agent-ui-root .clinic-entry-layout .demo-welcome h2 { font-size: 30px; line
 .clinic-scheduler > .clinic-text-action { margin-top: 8px; }
 .clinic-secondary-details { margin-top: 10px; font-size: 11px; color: var(--muted-foreground); line-height: 18px; width: 100%; }
 .clinic-secondary-details summary { cursor: pointer; padding: 4px 0; }
-.clinic-identity-panel[open] { border: 1px solid var(--border); border-radius: 18px; padding: 16px; background: var(--card); margin-top: 0; }
+.clinic-verification { border: 1px solid var(--border); border-radius: 18px; padding: 16px; background: var(--card); }
 .clinic-secondary-details[open] summary { margin-bottom: 8px; }
 .clinic-secondary-details p, .clinic-secondary-details li { margin-top: 6px; }
-.clinic-secondary-details .clinic-verification { padding: 8px 0; }
+.clinic-appointment-workspace > :first-child + .clinic-scheduler { margin-top: 12px; }
 .clinic-secondary-details .clinic-summary { font-size: 12px; margin: 8px 0; }
 .clinic-checking { font-size: 12px; margin-top: 10px; }
 .clinic-workspace-error { font-size: 12px; line-height: 18px; margin-top: 12px; color: var(--destructive); display: grid; gap: 6px; }

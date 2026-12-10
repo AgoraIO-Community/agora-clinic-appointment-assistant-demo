@@ -7,23 +7,26 @@ export type ClinicVerificationState = { status: 'unverified' | 'pending' | 'veri
 type VerificationResult = {
   status: 'verification_sent' | 'verified' | 'invalid_code' | 'rate_limited' | 'unavailable' | 'contact_required' | 'code_already_used';
   retryAfterSeconds?: number;
+  identity: ClinicVerificationState;
 };
 
-export function ClinicVerification({ session, verification, available, onVerified }: {
+export function ClinicVerification({ session, verification, available, onIdentityChange, onRefresh }: {
   session: string;
   verification?: ClinicVerificationState;
   available: boolean;
-  onVerified: () => void;
+  onIdentityChange: (identity: ClinicVerificationState) => void;
+  onRefresh: () => void;
 }) {
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const awaitingCode = verification?.status === 'pending';
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => {
-    if (verification?.status !== 'verified' || !verification.expiresAt) return;
-    const timer = window.setTimeout(onVerified, Math.max(0, verification.expiresAt - Date.now()) + 100);
+    if (!verification?.expiresAt) return;
+    const timer = window.setTimeout(onRefresh, Math.max(0, verification.expiresAt - Date.now()) + 100);
     return () => window.clearTimeout(timer);
-  }, [verification?.status, verification?.expiresAt, onVerified]);
+  }, [verification?.expiresAt, onRefresh]);
 
   async function submit(action: 'request' | 'verify') {
     if (busy) return;
@@ -39,10 +42,10 @@ export function ClinicVerification({ session, verification, available, onVerifie
       if (response.ok && result.status === 'verified') {
         setCode('');
         setMessage('Email verified. Ask the receptionist to find your appointments.');
-        onVerified();
+        onIdentityChange(result.identity);
       } else if (response.ok && result.status === 'verification_sent') {
-        setSent(true);
-        setMessage('Check your email for a verification code.');
+        setCode('');
+        onIdentityChange(result.identity);
       } else if (result.status === 'invalid_code') {
         setMessage('That code could not be verified. Check the code or request a new one.');
       } else if (result.status === 'rate_limited') {
@@ -65,25 +68,32 @@ export function ClinicVerification({ session, verification, available, onVerifie
     return <p className="clinic-verification-status" role="status">Email verified for this call. Ask to check, reschedule or cancel your appointment.</p>;
   }
 
+  if (!awaitingCode && !expanded) {
+    return <Button type="button" variant="outline" size="sm" onClick={() => setExpanded(true)}>
+      Verify an existing appointment
+    </Button>;
+  }
+
   return (
     <section className="clinic-verification" aria-label="Verify access to your appointments">
-      <h3>Have an appointment already?</h3>
-      <p>Verify {verification?.maskedEmail ?? 'your email'} to access your appointments. Keep the code here; there is no need to say it aloud.</p>
+      <h3>{awaitingCode ? 'Enter your email code' : 'Verify your booking email'}</h3>
       {available ? <>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void submit('request')}>
-          {sent || verification?.status === 'pending' ? 'Send a new code' : 'Send verification code'}
-        </Button>
-        {sent || verification?.status === 'pending' ? (
+        {awaitingCode ? <>
+          <p>Enter the six-digit code sent to {verification.maskedEmail ?? 'your booking email'}.</p>
           <form className="clinic-code-form" onSubmit={event => { event.preventDefault(); void submit('verify'); }}>
             <label htmlFor="clinic-verification-code">Email verification code
               <input id="clinic-verification-code" className="ag-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
-                value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} disabled={busy} required />
+                autoFocus value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} disabled={busy} required />
             </label>
             <Button type="submit" size="sm" disabled={busy || !/^\d{6}$/.test(code)}>Verify email</Button>
           </form>
-        ) : null}
+        </> : <p>Request a code at {verification?.maskedEmail ?? 'your booking email'} to access your appointments.</p>}
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void submit('request')}>
+          {awaitingCode ? 'Send a new code' : 'Send verification code'}
+        </Button>
       </> : <p>Email verification is not available in this demo configuration. Existing appointments cannot be accessed.</p>}
       {message ? <p role="status">{message}</p> : null}
+      {!awaitingCode ? <button type="button" className="clinic-text-action" onClick={() => setExpanded(false)}>Close</button> : null}
     </section>
   );
 }

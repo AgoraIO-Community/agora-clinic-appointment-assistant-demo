@@ -1,6 +1,10 @@
 import { nextClinicTestDay } from './clinic-test-fixtures';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ClinicAppointmentWorkspace } from '../components/ClinicAppointmentWorkspace';
+import { ClinicVerification } from '../components/ClinicVerification';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
 import { createClinicSession, getClinicSession } from '../lib/clinic-session';
@@ -26,8 +30,25 @@ function sample(time: string, day = '2030-01-10'): Slot {
   const startsAt = new Date(`${day}T${time}:00-05:00`).toISOString();
   return { id: 'sample:' + startsAt, department: 'adult', date: day, time, startsAt, endsAt: new Date(Date.parse(startsAt) + 30 * 60000).toISOString() };
 }
+function checkWorkspaceDisplay() {
+  const idle = renderToStaticMarkup(createElement(ClinicAppointmentWorkspace, { active: true }));
+  assert.doesNotMatch(idle, /Choose a day/);
+
+  const scheduling = renderToStaticMarkup(createElement(ClinicAppointmentWorkspace, { active: true, search }));
+  assert.match(scheduling, /Choose a day/);
+
+  const verification = createElement(ClinicVerification, {
+    session: 'fixture', available: true, verification: { status: 'pending' },
+    onRefresh: () => {}, onIdentityChange: () => {},
+  });
+  const pending = renderToStaticMarkup(createElement(ClinicAppointmentWorkspace, { active: true, verification }));
+  assert.match(pending, /id="clinic-verification-code"/);
+  assert.doesNotMatch(pending, /<details|Choose a day/);
+}
+
 async function main() {
   try {
+    checkWorkspaceDisplay();
     assert.deepEqual(clinicSearchDateRange(new Date('2026-12-09T01:00:00Z')), { min: '2026-12-08', max: '2027-03-08' });
     assert.deepEqual(clinicSearchDateRange(new Date('2026-03-08T04:30:00Z')), { min: '2026-03-07', max: '2026-06-05' });
     assert.deepEqual(clinicSearchDateRange(new Date('2026-11-01T04:30:00Z')), { min: '2026-11-01', max: '2027-01-30' });

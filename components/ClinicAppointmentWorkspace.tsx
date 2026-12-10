@@ -27,7 +27,6 @@ export function ClinicAppointmentWorkspace({
   const heading = useRef<HTMLHeadingElement>(null);
   const clickedSelection = useRef('');
   const focusHeading = () => requestAnimationFrame(() => heading.current?.focus());
-  const [identityOpen, setIdentityOpen] = useState(false);
   const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
   const [calendarAnchor, setCalendarAnchor] = useState('');
   const [chosenDay, setChosenDay] = useState('');
@@ -69,10 +68,12 @@ export function ClinicAppointmentWorkspace({
     else { const next = dayDate(monthStart); next.setUTCMonth(next.getUTCMonth() + direction); setCalendarAnchor(dayKey(next)); }
   };
   const editTime = () => { setEditingSelection(selectionKey); setBrowsingReceipt(receiptKey); setChosenDay(selectedSlot?.date || day); setShowTimes(true); focusHeading(); };
+  const showScheduler = !!(search || appointment || selectedSlot || options.length);
   const title = showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
 
   return <section className="clinic-appointment-workspace" aria-label="Appointment workspace">
-    <section className="clinic-scheduler" aria-label="Appointment scheduling" hidden={identityOpen}>
+    {verification}
+    {showScheduler && <section className="clinic-scheduler" aria-label="Appointment scheduling">
       <header className="clinic-scheduler-header"><div><h2 ref={heading} tabIndex={-1}>{title}</h2><p>{search ? `${CLINIC_DEPARTMENTS[search.department]} · ${VISIT_TYPES[search.visitType]}` : '30-minute clinic visit'}</p></div><span className="clinic-time-zone"><Clock3 aria-hidden="true" /> New York</span></header>
       {showingReceipt && appointment ? <>
         <ClinicReceipt key={receiptKey} appointment={appointment} compact />
@@ -97,12 +98,12 @@ export function ClinicAppointmentWorkspace({
         </div>
         <p className="clinic-scheduler-hint">{availabilityPending ? 'Checking openings…' : offerExpired ? 'Openings expired. Choose a day to check again.' : 'Dots show returned openings. Choose a day to check.'}</p>
       </>}
-      {checking ? <p className="clinic-checking" role="status">Checking the booking result…</p> : null}
       {offerTruncated && !reviewing && !showingReceipt ? <p className="clinic-scheduler-hint">Ask for a specific day to see more openings.</p> : null}
-      {error ? <div className="clinic-workspace-error" role="alert">{error}</div> : null}
-    </section>
+    </section>}
+    {!showScheduler && availabilityPending ? <p role="status">Checking openings…</p> : null}
+    {checking ? <p className="clinic-checking" role="status">Checking the booking result…</p> : null}
+    {error ? <div className="clinic-workspace-error" role="alert">{error}</div> : null}
     {appointments.length > 1 ? <details className="clinic-secondary-details"><summary>Your upcoming appointments ({appointments.length})</summary><ul>{appointments.map(item => <li key={item.reference}>{formatSlot(item)} · {item.status === 'pending' ? 'Pending' : 'Booked'}</li>)}</ul><p>Tell the receptionist which visit to check or change.</p></details> : null}
-    {verification ? <details className="clinic-secondary-details clinic-identity-panel" open={identityOpen} onToggle={event => setIdentityOpen(event.currentTarget.open)}><summary>{identityOpen ? 'Back to appointment' : 'Existing appointment? Verify access'}</summary>{verification}</details> : null}
     {sync ? <div className="clinic-workspace-sync">{sync}</div> : null}
   </section>;
 }
