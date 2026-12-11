@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClinicAppointmentWorkspace } from '../components/ClinicAppointmentWorkspace';
+import { ClinicReceipt } from '../components/ClinicReceipt';
 import { ClinicVerification } from '../components/ClinicVerification';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
@@ -31,6 +32,14 @@ function sample(time: string, day = '2030-01-10'): Slot {
   return { id: 'sample:' + startsAt, department: 'adult', date: day, time, startsAt, endsAt: new Date(Date.parse(startsAt) + 30 * 60000).toISOString() };
 }
 function checkWorkspaceDisplay() {
+  const appointment = { ...sample('09:00'), visitType: 'follow_up' as const, reference: 'TEST-1', bookedAt: 0, patientName: 'Taylor Example' };
+  for (const compact of [false, true]) {
+    const renderLocation = (location: string) => renderToStaticMarkup(createElement(ClinicReceipt, { compact, appointment: { ...appointment, location } }));
+    assert.match(renderLocation('Video visit: https://meet.example.test/room'), /href="https:\/\/meet\.example\.test\/room"[^>]*>Open appointment location<\/a>/);
+    assert.doesNotMatch(renderLocation('https://private@meet.example.test/room'), /private|href=/);
+    assert.doesNotMatch(renderLocation('www.example.test/room'), /example\.test/);
+    assert.match(renderLocation('120 Maple Street'), /120 Maple Street/);
+  }
   const idle = renderToStaticMarkup(createElement(ClinicAppointmentWorkspace, { active: true }));
   assert.doesNotMatch(idle, /Choose a day/);
 

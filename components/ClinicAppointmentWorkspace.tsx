@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
+import type { ClinicSnapshot } from './clinic-snapshot-sync';
+import { Button } from './ui/button';
 import { ClinicReceipt } from './ClinicReceipt';
 import { clinicSearchDateRange, CLINIC_TIME_ZONE, CLINIC_DEPARTMENTS, VISIT_TYPES, formatSlot, type Appointment, type Slot, type SlotSearch } from '@/lib/clinic-schedule';
 
@@ -13,10 +15,10 @@ const dateLabel = (value: string, long = false) => new Intl.DateTimeFormat('en-U
 }).format(dayDate(value));
 
 export function ClinicAppointmentWorkspace({
-  active, options = [], selectedSlot, appointment, appointments = [], search,
+  active, bookingReview, onConfirm, options = [], selectedSlot, appointment, appointments = [], search,
   checking = false, pending = false, offerExpired = false, offerTruncated = false, availabilityPending = false, error, onSelectSlot, onRequestDate, verification, sync,
 }: {
-  active: boolean; options?: Slot[]; selectedSlot?: Slot; appointment?: Appointment; appointments?: Appointment[];
+  active: boolean; bookingReview?: ClinicSnapshot['bookingReview']; onConfirm?: (id: string) => void; options?: Slot[]; selectedSlot?: Slot; appointment?: Appointment; appointments?: Appointment[];
   search?: SlotSearch; patientName?: string; checking?: boolean; pending?: boolean; offerExpired?: boolean;
   offerTruncated?: boolean; availabilityPending?: boolean; error?: ReactNode;
   onSelectSlot?: (slot: Slot) => void; onRequestDate?: (date: string) => void; verification?: ReactNode; sync?: ReactNode;
@@ -36,20 +38,22 @@ export function ClinicAppointmentWorkspace({
   const [browsingReceipt, setBrowsingReceipt] = useState('');
   useEffect(() => {
     if (previousSearch.current !== searchKey && search) {
-      setChosenDay(search.date); setCalendarAnchor(search.date); setTimePage(0); setShowTimes(true);
+      const day = options.find(slot => slot.date === search.date)?.date ?? options[0]?.date ?? search.date;
+      setChosenDay(day); setCalendarAnchor(day); setTimePage(0); setShowTimes(true);
       if (appointment) setBrowsingReceipt(`${appointment.reference}:${appointment.id}:${appointment.status}`);
     }
     previousSearch.current = searchKey;
-  }, [searchKey, search, appointment]);
+  }, [searchKey, search, appointment, options]);
   useEffect(() => {
-    if (selectedSlot?.id && clickedSelection.current === selectedSlot.id) { clickedSelection.current = ''; heading.current?.focus(); }
+    if (selectedSlot?.id && clickedSelection.current === selectedSlot.id) { clickedSelection.current = ''; setEditingSelection(''); heading.current?.focus(); }
   }, [selectedSlot]);
   const days = [...new Set(options.map(slot => slot.date))].sort();
   const anchor = calendarAnchor || selectedSlot?.date || days[0] || today;
   const day = chosenDay || selectedSlot?.date || days[0] || anchor;
   const daily = options.filter(slot => slot.date === day).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const page = Math.min(timePage, Math.max(0, Math.ceil(daily.length / 6) - 1));
-  const selectionKey = selectedSlot?.id ?? '';
+  const selectionKey = selectedSlot?.id ?? bookingReview?.id ?? '';
+  const showUpcoming = appointments.length > 1 || (appointments.length === 1 && appointments[0].reference !== appointment?.reference);
   const receiptKey = appointment ? `${appointment.reference}:${appointment.id}:${appointment.status}` : '';
   const selectedIsBooked = selectedSlot?.id === appointment?.id && appointment?.status !== 'cancelled';
   const reviewing = !!selectedSlot && !selectedIsBooked && editingSelection !== selectionKey;
@@ -68,14 +72,19 @@ export function ClinicAppointmentWorkspace({
     else { const next = dayDate(monthStart); next.setUTCMonth(next.getUTCMonth() + direction); setCalendarAnchor(dayKey(next)); }
   };
   const editTime = () => { setEditingSelection(selectionKey); setBrowsingReceipt(receiptKey); setChosenDay(selectedSlot?.date || day); setShowTimes(true); focusHeading(); };
-  const showScheduler = !!(search || appointment || selectedSlot || options.length);
-  const title = showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
+  const showReview = active && bookingReview && !offerExpired && editingSelection !== selectionKey;
+  const showScheduler = !!(showReview || search || appointment || selectedSlot || options.length);
+  const title = showReview ? 'Review your appointment' : showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
 
   return <section className="clinic-appointment-workspace" aria-label="Appointment workspace">
     {verification}
     {showScheduler && <section className="clinic-scheduler" aria-label="Appointment scheduling">
       <header className="clinic-scheduler-header"><div><h2 ref={heading} tabIndex={-1}>{title}</h2><p>{search ? `${CLINIC_DEPARTMENTS[search.department]} · ${VISIT_TYPES[search.visitType]}` : '30-minute clinic visit'}</p></div><span className="clinic-time-zone"><Clock3 aria-hidden="true" /> New York</span></header>
-      {showingReceipt && appointment ? <>
+      {showReview && bookingReview ? <div className="clinic-selected-review">
+        <p>{bookingReview.summary}</p>
+        <Button type="button" disabled={pending || checking || !onConfirm} onClick={() => onConfirm?.(bookingReview.id)}>Confirm appointment</Button>
+        <button className="clinic-text-action" type="button" disabled={pending} onClick={editTime}>Change time</button>
+      </div> : showingReceipt && appointment ? <>
         <ClinicReceipt key={receiptKey} appointment={appointment} compact />
         {active ? <button className="clinic-text-action" type="button" onClick={() => { setBrowsingReceipt(receiptKey); setShowTimes(false); }}>Explore another time</button> : null}
       </> : reviewing && selectedSlot ? <div className="clinic-selected-review">
@@ -86,7 +95,7 @@ export function ClinicAppointmentWorkspace({
       </div> : !active ? <div className="clinic-scheduler-empty"><CalendarDays aria-hidden="true" /><p>Start a conversation to find a time, by voice or click.</p></div> : showTimes ? <>
         <div className="clinic-scheduler-nav"><button type="button" className="clinic-text-action" onClick={() => { setShowTimes(false); focusHeading(); }}><ChevronLeft aria-hidden="true" /> Dates</button><span>{daily.length ? `${daily.length} openings` : 'Availability'}</span></div>
         {daily.length && !offerExpired ? <>
-          <div className="clinic-time-grid">{daily.slice(page * 6, page * 6 + 6).map(slot => <button key={slot.id} type="button" className="clinic-time-button" aria-pressed={selectedSlot?.id === slot.id} aria-label={`Choose ${formatSlot(slot)}`} disabled={pending || !onSelectSlot} onClick={() => { clickedSelection.current = slot.id; setEditingSelection(''); onSelectSlot?.(slot); }}><time dateTime={slot.startsAt}>{new Intl.DateTimeFormat('en-US', { timeZone: CLINIC_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(new Date(slot.startsAt))}</time>{selectedSlot?.id === slot.id ? <span aria-hidden="true">✓</span> : null}</button>)}</div>
+          <div className="clinic-time-grid">{daily.slice(page * 6, page * 6 + 6).map(slot => <button key={slot.id} type="button" className="clinic-time-button" aria-pressed={selectedSlot?.id === slot.id} aria-label={`Choose ${formatSlot(slot)}`} disabled={pending || !onSelectSlot} onClick={() => { clickedSelection.current = slot.id; onSelectSlot?.(slot); }}><time dateTime={slot.startsAt}>{new Intl.DateTimeFormat('en-US', { timeZone: CLINIC_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(new Date(slot.startsAt))}</time>{selectedSlot?.id === slot.id ? <span aria-hidden="true">✓</span> : null}</button>)}</div>
           {daily.length > 6 ? <nav className="clinic-time-pagination" aria-label="More appointment times"><button type="button" aria-label="Earlier times" disabled={page === 0} onClick={() => setTimePage(page - 1)}><ChevronLeft /></button><span>{page * 6 + 1}–{Math.min((page + 1) * 6, daily.length)} of {daily.length}</span><button type="button" aria-label="Later times" disabled={(page + 1) * 6 >= daily.length} onClick={() => setTimePage(page + 1)}><ChevronRight /></button></nav> : null}
           <p className="clinic-scheduler-hint">Choose an opening, or say a time.</p>
         </> : <div className="clinic-scheduler-empty"><CalendarDays aria-hidden="true" /><p>{availabilityPending || pending ? 'Checking openings…' : offerExpired ? 'These openings have expired.' : search?.date === day ? 'No matching openings returned.' : 'Ask the receptionist to check this day.'}</p>{!pending && onRequestDate ? <button type="button" className="clinic-text-action" onClick={() => onRequestDate(day)}>Check openings</button> : null}</div>}
@@ -103,7 +112,7 @@ export function ClinicAppointmentWorkspace({
     {!showScheduler && availabilityPending ? <p role="status">Checking openings…</p> : null}
     {checking ? <p className="clinic-checking" role="status">Checking the booking result…</p> : null}
     {error ? <div className="clinic-workspace-error" role="alert">{error}</div> : null}
-    {appointments.length > 1 ? <details className="clinic-secondary-details"><summary>Your upcoming appointments ({appointments.length})</summary><ul>{appointments.map(item => <li key={item.reference}>{formatSlot(item)} · {item.status === 'pending' ? 'Pending' : 'Booked'}</li>)}</ul><p>Tell the receptionist which visit to check or change.</p></details> : null}
+    {showUpcoming ? <details className="clinic-secondary-details"><summary>Your upcoming appointments ({appointments.length})</summary><ul>{appointments.map(item => <li key={item.reference}>{formatSlot(item)} · {item.status === 'pending' ? 'Pending' : 'Booked'}</li>)}</ul><p>Tell the receptionist which visit to check or change.</p></details> : null}
     {sync ? <div className="clinic-workspace-sync">{sync}</div> : null}
   </section>;
 }

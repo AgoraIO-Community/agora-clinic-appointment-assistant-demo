@@ -33,6 +33,7 @@ export interface InspectionMessage {
   text: string;
   createdAt?: number;
   streaming?: boolean;
+  interrupted?: boolean;
 }
 export interface InspectionSnapshot {
   lifecycle: 'ready' | 'starting' | 'live' | 'ended' | 'error';

@@ -28,7 +28,7 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 - **Appointment lifecycle:** book, check, reschedule and cancel through server tools. Use a dedicated Cal.com demo calendar.
 - **Private returning visits:** verify your booking email with a short code to find your appointments without remembering a reference.
 - **Appointment summary:** see server-confirmed status and available times in the conversation. Bookings are saved by Cal.com; the browser does not create a second calendar event.
-- **Appointment workspace and captions:** compare openings and tentative versus confirmed details while reading the current speaking turn. Full history stays in Inspector.
+- **Appointment workspace and captions:** compare openings and tentative versus confirmed details while following live speech or reviewing earlier turns.
 - **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
@@ -257,6 +257,6 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 
 ## Appointment workspace and captions
 
-The main view shows server-returned days and openings, a tentative selection, and the confirmed appointment with visit details. Choosing a time only selects a current server-validated offer; the agent still reads back the details and asks for confirmation before booking. Captions show the current speaker’s turn and disappear shortly after it ends. Longer turns follow new text unless you scroll back; **Follow current turn** resumes following. Full history remains in Inspector. The agent summarizes actual availability windows and offers examples instead of reading the whole grid.
+The main view shows server-returned days and openings, a tentative selection, and the confirmed appointment with visit details. Choosing a time only selects a current server-validated offer; the agent still reads back the details and asks for confirmation before booking. You can agree in your own words or select **Confirm appointment**. A conditional answer or requested change leaves the booking pending. The transcript shows both speakers as they talk and stays available after the call. Scroll back to read earlier turns and use **Scroll to end** to follow new text. The agent summarizes actual availability windows and offers examples instead of reading the whole grid.
 
 The compact single column keeps the state-driven voice visualizer visible. Switch between week and month, choose a day, then browse six times per page. Dots mean returned openings; unqueried dates request a fresh search. Selection review and confirmed receipt replace the calendar instead of stacking extra cards. Captions identify **You** and **AI receptionist** with a label, icon and separate accent. The calendar appears when scheduling begins. After a verification code is sent, the code field opens automatically. Small screens and enlarged text can scroll.

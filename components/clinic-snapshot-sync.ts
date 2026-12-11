@@ -7,6 +7,7 @@ export type ClinicSnapshot = {
   appointment: Appointment | null;
   shownAt?: number;
   checking: boolean;
+  bookingReview?: { id: string; summary: string } | null;
   frontDesk: boolean;
   options?: Slot[];
   selectedSlot?: Slot | null;

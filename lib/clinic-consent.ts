@@ -4,12 +4,32 @@ export function spokenWords(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-export function agreesToBook(text: string) {
-  const answer = spokenWords(text);
-  // Match the complete reply. A qualification or correction needs another read-back.
-  const affirmative = /^(yes|yeah|yep|sure|okay|ok|absolutely|certainly)\b/.exec(answer);
-  const instruction = (affirmative ? answer.slice(affirmative[0].length) : answer).trim()
-    .replace(/^please\b|\bplease$/g, '').trim();
-  if (affirmative && ['', 'that s correct', 'that works'].includes(instruction)) return true;
-  return ['book it', 'book the appointment', 'book this appointment', 'go ahead', 'go ahead and book it'].includes(instruction);
+export interface ClinicReviewFacts {
+  patient: string;
+  visit: string;
+  department: string;
+  weekday: string;
+  date: string;
+  time: string;
+  reason?: string;
+}
+
+function normalizeFact(value: string) {
+  return spokenWords(value.replace(/(\d+)(?:st|nd|rd|th)\b/gi, '$1')
+    .replace(/\b([ap])\.\s*m\./gi, '$1m').replace(/\b(\d{1,2}):00\s*([ap])/gi, '$1 $2'));
+}
+
+// Compare the spoken values with the server's original review, allowing reordered facts
+// and a missing closing question. An unrecognized paraphrase can still be confirmed on screen.
+export function matchesClinicReview(text: string, readBack: string, facts?: ClinicReviewFacts) {
+  if (spokenWords(text) === spokenWords(readBack)) return true;
+  if (!facts) return false;
+  let remaining = ' ' + normalizeFact(text) + ' ';
+  for (const fact of [facts.patient, facts.visit, facts.department, facts.date, facts.time, facts.reason].filter(Boolean)) {
+    const phrase = ' ' + normalizeFact(fact!) + ' ';
+    if (!remaining.includes(phrase)) return false;
+    remaining = remaining.replace(phrase, ' ');
+  }
+  remaining = remaining.replace(' ' + facts.weekday.toLowerCase() + ' ', ' ');
+  return !/\b(?:cancel|reschedule|different|but|change|unless|instead|except|not|no|or|\d+|am|pm|monday|tuesday|wednesday|thursday|friday|saturday|sunday|adult|pediatrics|initial|follow)\b/.test(remaining);
 }

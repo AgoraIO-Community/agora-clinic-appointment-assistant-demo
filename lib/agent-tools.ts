@@ -28,13 +28,18 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       server: {
         method: 'POST', url: url.href,
         headers: { Authorization: 'Bearer ' + session, 'Content-Type': 'application/json' },
-        body: { action, ...Object.fromEntries(required.map((key) => [key, '{{args.' + key + '}}'])) },
+        body: { action, audience: 'voice', ...Object.fromEntries(required.map((key) => [key, '{{args.' + key + '}}'])) },
       },
     };
   }
 
   const visitType = { type: 'string', enum: Object.keys(VISIT_TYPES) };
   const department = { type: 'string', enum: Object.keys(CLINIC_DEPARTMENTS), description: 'The department the caller agreed to, adult or pediatrics' };
+  const originalAppointment = { type: 'object', properties: {
+        weekday: { type: 'string', enum: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] },
+        date: { type: 'string', description: 'Original Boston date YYYY-MM-DD, only when explicitly supplied' },
+        time: { type: 'string', description: 'Original Boston local start HH:mm if specified' },
+      }, additionalProperties: false };
   const tools = [
     tool('select_slot', 'select_clinic_opening', 'Select an opening from the current availability after the caller chooses by voice. This does not reserve or book it. Read back and get explicit confirmation before booking or moving an appointment.', {
       slotId: { type: 'string', description: 'Exact slot ID returned by the latest search' },
@@ -63,11 +68,16 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
         additionalProperties: false,
       },
     }),
-    tool('book', 'book_clinic_appointment', 'Prepare a read-back with confirmed false. Read the returned readBack verbatim and wait for the caller. Submit the identical details with confirmed true only after explicit agreement.', {
+    tool('book', 'book_clinic_appointment', 'Prepare a read-back with confirmed false. State the returned patient, visit, department, local date/time and optional reason once. Wait for the caller, then use respond_to_clinic_booking_review for their answer.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
       confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation of the time, visit type and optional reason' },
+    }),
+    tool('booking_decision', 'respond_to_clinic_booking_review', 'For a NEW appointment with a returned reviewId only. For a reschedule or cancellation, use the relevant change tool with its appointment reference instead. Interpret the whole reply to the pending booking question in context. Confirm only if the caller clearly authorizes booking these exact details now. A condition, requested change, uncertainty, unrelated answer or refusal does not authorize booking. Include the entire caller reply, exactly as received, even when it contains a qualification.', {
+      reviewId: { type: 'string', description: 'Copy reviewId from the pending confirmation_required result.' },
+      decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] },
+      reply: { type: 'string', description: 'The complete current caller utterance, including any condition or correction. Do not paraphrase or truncate.' },
     }),
     tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
@@ -85,7 +95,7 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
         additionalProperties: false,
       },
     }),
-    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain in Cal.com and can be retrieved through verified email lookup.', {}),
+    tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain on the calendar and can be retrieved through verified email lookup.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
     tool('cancel', 'cancel_clinic_appointment', 'Cancel the selected appointment only after reading back the time and receiving explicit caller agreement.', {
       input: { type: 'object', properties: {
@@ -94,9 +104,12 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       }, required: ['reference', 'confirmed'], additionalProperties: false },
     }),
     tool('request_verification', 'request_appointment_verification', 'Send a short email verification code to the contact entered before this call. Ask the caller to enter it privately on screen; never ask them to speak the code.', {}),
-    tool('find_my_appointments', 'find_my_clinic_appointments', 'After email verification, find only this caller’s upcoming appointments. No name, email or confirmation code argument is accepted. If verification is required, request it.', {}),
-    tool('select_appointment', 'select_my_clinic_appointment', 'Select one of the appointments returned by verified lookup, using the reference internally. The caller can choose by date and time.', {
-      reference: { type: 'string', description: 'Reference from the verified appointment list' },
+    tool('find_my_appointments', 'find_my_clinic_appointments', 'Find verified appointments. For a move, include only the ORIGINAL weekday/date/time the caller actually gave in input.original. For "move the Friday one to Monday", use purpose reschedule and original {weekday:"friday"}. This selects the matching original and returns its reference. Ask if ambiguous; search new openings separately.', {
+      input: { type: 'object', properties: { purpose: { type: 'string', enum: ['lookup', 'reschedule'] }, original: originalAppointment },
+        required: ['purpose'], additionalProperties: false },
+    }),
+    tool('select_appointment', 'select_my_clinic_appointment', 'Select the EXISTING appointment the caller means from verified results. Use only the weekday, date or time the caller supplied for the ORIGINAL visit. For "the Friday one", pass only weekday friday. If ambiguous ask which local time or date.', {
+      choice: originalAppointment,
     }),
   ];
   return tools;

@@ -1,35 +1,41 @@
 import { TurnStatus, type TranscriptHelperItem, type UserTranscription, type AgentTranscription } from 'agora-agent-client-toolkit';
-import { BOOKING_QUESTION, spokenWords } from '../lib/clinic-consent';
-import type { ClinicCaptionTurn } from './ClinicCaptions';
+import { normalizeTimestampMs } from '../lib/conversation';
+import type { InspectionMessage } from '../lib/inspection';
 
-/** TEXT mode marks helper items END; metadata retains actual partial/final state. */
-export function latestClinicCaptionTurn(
-  transcript: TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>[],
-  agentUID: string,
-): ClinicCaptionTurn | null {
-  const item = [...transcript].reverse().find(entry => typeof entry.text === 'string' && entry.text.trim());
-  if (!item) return null;
-  const metadata = item.metadata;
-  const status = metadata && 'turn_status' in metadata && typeof metadata.turn_status === 'number'
-    ? metadata.turn_status : item.status;
-  const partial = metadata && 'final' in metadata && typeof metadata.final === 'boolean'
-    ? !metadata.final : status === TurnStatus.IN_PROGRESS;
-  return { id: `${item.uid}-${item.turn_id}-${item.stream_id}`, role: String(item.uid) === agentUID ? 'agent' : 'user',
-    text: item.text, partial, interrupted: status === TurnStatus.INTERRUPTED };
+type Item = TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>;
+type CaptionTurn = InspectionMessage & { uid: string; turnId: number; final: boolean };
+
+/** Each TEXT callback contains the whole history. Each stream's text is its latest snapshot. */
+export function clinicCaptionTurns(history: Item[], agentUID: string, interruptedTurns?: ReadonlySet<number>) {
+  const turns: CaptionTurn[] = [];
+  for (const item of history) {
+    if (!item.text?.trim()) continue;
+    const uid = String(item.uid);
+    const agent = uid === agentUID;
+    const meta = item.metadata;
+    const status = meta && 'turn_status' in meta ? meta.turn_status : undefined;
+    const final = agent ? status === TurnStatus.END : !!(meta && 'final' in meta && meta.final);
+    const interrupted = status === TurnStatus.INTERRUPTED || item.status === TurnStatus.INTERRUPTED || (agent && !!interruptedTurns?.has(item.turn_id));
+    const streaming = !interrupted && (meta && 'final' in meta ? !meta.final : (status ?? item.status) === TurnStatus.IN_PROGRESS);
+    const previous = turns.at(-1);
+    if (previous && previous.uid === uid && previous.turnId === item.turn_id) {
+      previous.text += ' ' + item.text;
+      previous.interrupted ||= interrupted;
+      previous.streaming = streaming;
+      previous.final = final;
+    } else {
+      turns.push({ id: `${uid}-${item.turn_id}-${item.stream_id}`, uid, turnId: item.turn_id,
+        role: agent ? 'agent' : 'user', text: item.text, createdAt: normalizeTimestampMs(item._time),
+        streaming, interrupted, final });
+    }
+  }
+  return turns;
 }
 
-/** A completed review and its immediately following final local reply, in SDK order. */
-export function clinicBookingReply(
-  transcript: TranscriptHelperItem<Partial<UserTranscription | AgentTranscription>>[],
-  localUID: string,
-  agentUID: string,
-) {
-  const index = transcript.findLastIndex(item => String(item.uid) === localUID);
-  const answer = transcript[index];
-  const review = transcript[index - 1];
-  if (!answer?.metadata || !('final' in answer.metadata) || answer.metadata.final !== true ||
-      !review || String(review.uid) !== agentUID || !review.metadata || !('turn_status' in review.metadata) ||
-      review.metadata.turn_status !== TurnStatus.END || !review.text || !answer.text ||
-      !spokenWords(review.text).endsWith(spokenWords(BOOKING_QUESTION))) return null;
-  return { turnId: answer.turn_id, readBack: review.text, reply: answer.text };
+export function clinicBookingReply(turns: CaptionTurn[], localUID: string) {
+  const index = turns.findLastIndex(item => item.uid === localUID);
+  const answer = turns[index];
+  const review = turns[index - 1];
+  if (!answer?.final || answer.interrupted || review?.role !== 'agent') return null;
+  return { turnId: answer.turnId, answerAt: answer.createdAt, readBack: review.text, reply: answer.text };
 }

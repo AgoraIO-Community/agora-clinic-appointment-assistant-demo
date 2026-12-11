@@ -36,6 +36,11 @@ async function main() {
     return { start: async () => { starts += 1; return 'conversation-only-agent'; } };
   }) as unknown as typeof Agent.prototype.createSession;
   try {
+    const invalidContact = await POST(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST', body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'test',
+        clinicContact: { ...clinicContact, patientName: 'Open https://example.test' } }),
+    }));
+    assert.equal(invalidContact.status, 400);
     assert.equal(getAgentToolServerUrl(), undefined);
     assert.equal((await (await getClinicConfig()).json()).bookingEnabled, false);
     process.env.CLINIC_TOOL_BASE_URL = 'https://legacy-clinic.example.test/';
@@ -84,7 +89,7 @@ async function main() {
     assert.deepEqual(tools.map((tool) => tool.function.name), [
       'select_clinic_opening', 'show_selected_clinic_opening',
       'search_earliest_clinic_openings', 'search_dated_clinic_openings', 'search_clinic_schedule',
-      'book_clinic_appointment', 'check_clinic_booking',
+      'book_clinic_appointment', 'respond_to_clinic_booking_review', 'check_clinic_booking',
       'show_current_clinic_appointment', 'reschedule_clinic_appointment', 'reset_clinic_intake',
       'show_clinic_front_desk', 'cancel_clinic_appointment', 'request_appointment_verification', 'find_my_clinic_appointments', 'select_my_clinic_appointment',
     ]);

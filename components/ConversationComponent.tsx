@@ -25,8 +25,6 @@ import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
-  getCurrentInProgressMessage,
-  getMessageList,
   normalizeTimestampMs,
   normalizeTranscript,
 } from '@/lib/conversation';
@@ -50,7 +48,7 @@ import {
 } from '@/lib/inspection';
 import { ClinicCaptions } from './ClinicCaptions';
 import { clinicRequest } from '@/lib/clinic-client';
-import { clinicBookingReply, latestClinicCaptionTurn } from './clinic-caption-turn';
+import { clinicBookingReply, clinicCaptionTurns } from './clinic-caption-turn';
 import type { ConversationComponentProps } from '@/types/conversation';
 
 // Cap the displayed issues list to avoid overwhelming the UI during a cascade of errors.
@@ -109,6 +107,8 @@ export default function ConversationComponent({
   startupError,
   feedback,
   clinicReceipt,
+  bookingReviewId,
+  onClinicRefresh,
   clinicSession,
   onActivityChange,
   onInspectionChange,
@@ -136,6 +136,7 @@ export default function ConversationComponent({
   const [turns, setTurns] = useState<TurnMeasurement[]>([]);
   const [events, setEvents] = useState<InspectionEvent[]>([]);
   const [interruptions, setInterruptions] = useState(0);
+  const [interruptedTurns, setInterruptedTurns] = useState<Set<number>>(() => new Set());
   const seenInterruptions = useRef(new Set<string>());
   const pushEvent = useCallback(
     (
@@ -343,6 +344,7 @@ export default function ConversationComponent({
           if (seenInterruptions.current.has(id)) return;
           seenInterruptions.current.add(id);
           setInterruptions((previous) => previous + 1);
+          setInterruptedTurns(previous => new Set(previous).add(event.turnID));
           pushEvent(
             'interruption',
             `Turn ${event.turnID} interrupted`,
@@ -489,34 +491,28 @@ export default function ConversationComponent({
     return normalizeTranscript(rawTranscript, String(client.uid), agentUID);
   }, [rawTranscript, client.uid, agentUID]);
 
+  const captionTurns = useMemo(() => clinicCaptionTurns(transcript, agentUID, interruptedTurns), [transcript, agentUID, interruptedTurns]);
+
+  // A completed agent turn may have prepared a review even without RTM notifications.
+  const lastTurn = captionTurns.at(-1);
+  const finishedTurn = lastTurn && (lastTurn.final || lastTurn.interrupted) ? lastTurn.id : undefined;
+  useEffect(() => {
+    if (clinicSession && finishedTurn) onClinicRefresh?.();
+  }, [clinicSession, finishedTurn, onClinicRefresh]);
+
   const reportedReply = useRef('');
   useEffect(() => {
-    if (!clinicSession) return;
-    const reply = clinicBookingReply(transcript, String(client.uid), agentUID);
+    if (!clinicSession || !bookingReviewId) return;
+    const reply = clinicBookingReply(captionTurns, String(client.uid));
     if (!reply) return;
-    const key = clinicSession + ':' + reply.turnId;
+    const key = bookingReviewId + ':' + reply.turnId + ':' + reply.readBack;
     if (reportedReply.current === key) return;
     reportedReply.current = key;
-    void clinicRequest({ action: 'booking_reply', ...reply }, clinicSession).catch(() => {
+    void clinicRequest({ action: 'booking_reply', reviewId: bookingReviewId, submit: true, ...reply }, clinicSession).then(() => onClinicRefresh?.()).catch(() => {
       // The server will ask for the review again if the reply did not arrive.
       if (reportedReply.current === key) reportedReply.current = '';
     });
-  }, [transcript, client.uid, agentUID, clinicSession]);
-
-  // Completed (END + INTERRUPTED) messages shown as history.
-  // INTERRUPTED must be included — if the agent's first turn is cut off,
-  // messageList stays empty and the first interrupted turn is never shown.
-  const messageList = useMemo(() => getMessageList(transcript), [transcript]);
-
-  const currentInProgressMessage = useMemo(() => {
-    // The live partial turn renders separately from the completed history list.
-    return getCurrentInProgressMessage(transcript);
-  }, [transcript]);
-
-  // Transcript history stays intact for Inspector; the main UI shows only the
-  // latest actual turn. Array order is the toolkit's chronological order, so an
-  // interrupted stale partial cannot override a newer turn.
-  const captionTurn = useMemo(() => latestClinicCaptionTurn(transcript, agentUID), [transcript, agentUID]);
+  }, [captionTurns, client.uid, clinicSession, bookingReviewId, onClinicRefresh]);
 
   // Publish local mic once the track exists; usePublish waits for RTC connection.
   usePublish([localMicrophoneTrack]);
@@ -631,16 +627,7 @@ export default function ConversationComponent({
       events: [...events, ...errorEvents]
         .sort((a, b) => a.time - b.time)
         .slice(-100),
-      messages: (currentInProgressMessage
-        ? [...messageList, currentInProgressMessage]
-        : messageList
-      ).map((message) => ({
-        id: `${message.uid}-${message.turn_id ?? message.createdAt ?? 'current'}`,
-        role: String(message.uid) === agentUID ? 'agent' : 'user',
-        text: message.text?.trim() || '…',
-        createdAt: message.createdAt,
-        streaming: message === currentInProgressMessage,
-      })),
+      messages: captionTurns,
       interruptions,
     });
   }, [
@@ -653,9 +640,7 @@ export default function ConversationComponent({
     turns,
     events,
     connectionIssues,
-    messageList,
-    currentInProgressMessage,
-    agentUID,
+    captionTurns,
     interruptions,
   ]);
 
@@ -759,8 +744,8 @@ export default function ConversationComponent({
       }
       controls={
         <>
-        <ClinicCaptions turn={captionTurn} state={voiceState} interruptions={interruptions} visible={conversationOpen} />
-        {!conversationOpen ? <p className="clinic-captions-hidden">Captions are hidden. Use the caption button to show the current turn.</p> : null}
+        <ClinicCaptions turns={captionTurns} visible={conversationOpen} />
+        {!conversationOpen ? <p className="clinic-captions-hidden">Captions are hidden. Use the caption button to show the conversation.</p> : null}
         <VoiceDock
           state={voiceState}
           microphoneState={microphoneState}

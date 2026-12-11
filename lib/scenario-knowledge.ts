@@ -37,5 +37,5 @@ export const SCENARIO_KNOWLEDGE = {
     "Insurance or payment questions to check with the clinic; no coverage or price can be confirmed here"
   ],
   "emergencyGuidance": "For a possible immediate threat to life or safety, advise calling 911 or the local emergency number now. This assistant cannot place a call or dispatch help.",
-  "hoursBoundary": "Appointments must fit within the Boston clinic hours. Within those hours, offer only openings returned by Cal.com."
+  "hoursBoundary": "Appointments must fit within the Boston clinic hours. Within those hours, offer only openings returned by the scheduling tool."
 } as const;

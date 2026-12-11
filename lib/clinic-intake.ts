@@ -1,5 +1,10 @@
 import { CLINIC_DEPARTMENTS, VISIT_TYPES, type ClinicDepartment, type VisitType } from './clinic-schedule';
 
+// These fields can be read back verbatim by the voice assistant.
+export function containsWebAddress(text: string) {
+  return /(?:[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b(?:[a-z0-9-]+\.)+(?:com|org|net|edu|gov|app|io|test)\b)/i.test(text);
+}
+
 export const MAX_VISIT_REASON = 240;
 
 /** undefined means omitted; null means invalid. Never turn an unbound tool argument into a note. */

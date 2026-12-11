@@ -73,8 +73,8 @@ Choose FAQ in the header to read scenario-specific usage answers in a right-side
 
 ## Appointment workspace
 
-The main view shows offered days and slots, a tentative selection, visit details and the confirmed receipt. Current-turn captions replace the default chat panel; full history stays in Inspector. Captions collapse after the final linger and support long-turn scrollback/resume.
+The main view shows offered days and slots, a tentative selection, visit details and the confirmed receipt. The scrollable transcript shows live and completed turns during and after the call. Scroll back to read earlier turns or select **Scroll to end** to follow new text.
 
 A clicked opening calls signed `select_slot`, which validates the current offer without booking. The browser refreshes its snapshot and delivers the returned intent through toolkit `sendText` using `APPEND`. The agent calls `show_selected_clinic_opening` before confirmation; voice choices use `select_clinic_opening`. Booking and rescheduling stay server tools. Search snapshots carry up to 224 offered openings; the model receives at most three examples plus exact contiguous windows. New searches and expired offers clear stale selections. Pending, expired and empty searches have distinct UI states. This uses event-driven snapshot recovery, without polling or reminders.
 
-The single-column UI uses week/month overview → day with six openings per page → tentative review → receipt. Unknown dates send deliberate search intent; dots mark returned openings only. The state-driven visualizer remains visible, with separately labelled You / AI receptionist current-turn captions. Details expand on demand; compactness never authorizes hiding errors or restricting accessible scrolling.
+The single-column UI uses week/month overview → day with six openings per page → tentative review → receipt. Unknown dates send deliberate search intent; dots mark returned openings only. The state-driven visualizer remains visible, with separately labelled You / AI receptionist transcript turns. Details expand on demand; compactness never authorizes hiding errors or restricting accessible scrolling.

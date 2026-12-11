@@ -48,6 +48,8 @@ export interface ConversationComponentProps {
   startupError?: string;
   feedback?: ReactNode;
   clinicSession?: string;
+  bookingReviewId?: string;
+  onClinicRefresh?: () => void;
   clinicReceipt?: ConversationPanelProps['agentRun'];
   onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;

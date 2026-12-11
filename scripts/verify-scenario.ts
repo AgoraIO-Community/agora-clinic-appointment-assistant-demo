@@ -24,6 +24,14 @@ assert.doesNotMatch(getScenarioPrompt(config.id, true), /DEMO-1042|lookup_clinic
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 
+for (const booking of [false, true]) {
+  const prompt = getScenarioPrompt(config.id, booking);
+  assert.match(prompt, /one short sentence/);
+  assert.match(prompt, /Never say, spell, paste or invent a URL/);
+  assert.doesNotMatch(prompt, /cal\.com|https?:\/\//i);
+  assert.match(prompt, booking ? /offer to find an opening here/ : /give the sample front-desk number/);
+}
+
 // Calendar regressions: U.S. dates can differ from UTC and offsets change with DST.
 const localNight = getConversationContext('America/New_York', new Date('2026-11-05T02:30:00Z'));
 assert.match(localNight, /Current local date: 2026-11-04/);

@@ -43,8 +43,9 @@ try {
   ] as const) {
     const tool = tools.find(item => item.function.name === name)!;
     const body = { ...tool.server.body } as Record<string, unknown>;
+    assert.equal(body.audience, 'voice');
     for (const [key, value] of Object.entries(body)) {
-      if (key === 'action') continue;
+      if (key === 'action' || key === 'audience') continue;
       assert.equal(value, '{{args.' + key + '}}');
       assert.ok(key in args, 'No unresolved REST argument: ' + key);
       body[key] = (args as Record<string, unknown>)[key];

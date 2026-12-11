@@ -1,0 +1,272 @@
+import assert from 'node:assert/strict';
+import { NextRequest } from 'next/server';
+import { POST } from '../app/api/clinic/route';
+import { createClinicSession, getClinicSession } from '../lib/clinic-session';
+import { setClinicIdentityContact } from '../lib/clinic-identity';
+import { withClinicState } from '../lib/clinic-store';
+
+const originalNow = Date.now;
+Date.now = () => Date.parse('2026-12-10T12:00:00Z');
+process.env.NEXT_AGORA_APP_CERTIFICATE = 'local-fixture';
+process.env.CAL_API_KEY = 'offline';
+process.env.CAL_EVENT_TYPE_ID = '42';
+delete process.env.REDIS_URL;
+delete process.env.VERCEL_ENV;
+const originalFetch = globalThis.fetch;
+const toEnd = (start: string) => new Date(Date.parse(start) + 30 * 60000).toISOString();
+const email = 'taylor@example.test';
+const patientName = 'Taylor Example';
+function entry(uid: string, start: string) {
+  return { uid, start, end: toEnd(start), eventTypeId: 42, status: 'accepted', attendees: [{ name: patientName, email }],
+    metadata: { clinicDepartment: 'adult', clinicVisitType: 'follow_up' }, bookingFieldsResponses: { notes: 'Visit: Adult care — Follow-up visit' } };
+}
+const thursday = entry('thu', '2026-12-17T15:00:00.000Z');
+const friday = entry('fri', '2026-12-11T15:00:00.000Z');
+const calendar = new Map([['thu', thursday], ['fri', friday]]);
+const replacement = '2026-12-14T16:00:00.000Z';
+let slots = [replacement, '2026-12-14T23:00:00.000Z', '2026-12-15T00:30:00.000Z'];
+let creates = 0, moves = 0, cancels = 0;
+let rejectMove = false, loseMoveResponse = false;
+const success = (data: unknown) => Response.json({ status: 'success', data });
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  assert.equal(url.origin, 'https://api.cal.com');
+  const body = init?.body ? JSON.parse(String(init.body)) : {};
+  if (url.pathname === '/v2/slots') return success({ data: slots.map(start => ({ start, end: toEnd(start) })) });
+  if (url.pathname === '/v2/bookings' && init?.method === 'POST') {
+    const row = { ...entry('new-' + ++creates, body.start), metadata: body.metadata, bookingFieldsResponses: body.bookingFieldsResponses };
+    calendar.set(row.uid, row);
+    return success(row);
+  }
+  if (url.pathname === '/v2/bookings') return success([...calendar.values()]);
+  const [, uid, action] = url.pathname.match(/^\/v2\/bookings\/([^/]+)(?:\/(reschedule|cancel))?$/) || [];
+  const row = calendar.get(uid);
+  assert.ok(row, url.pathname);
+  if (action === 'cancel') {
+    cancels++;
+    calendar.set(uid, { ...row, status: 'cancelled' });
+  } else if (action === 'reschedule') {
+    if (rejectMove) return new Response(null, { status: 409 });
+    moves++;
+    calendar.set(uid, { ...row, start: body.start, end: toEnd(body.start) });
+    if (loseMoveResponse) throw new Error('Simulated response lost after the move');
+  }
+  return success(calendar.get(uid));
+};
+async function session() {
+  const token = createClinicSession();
+  const id = getClinicSession(token)!;
+  await setClinicIdentityContact(id, { patientName, email });
+  return { id, call: async (action: string, fields: Record<string, unknown> = {}) => {
+    const response = await POST(new NextRequest('https://clinic.example.test/api/clinic', { method: 'POST',
+      headers: { authorization: 'Bearer ' + token }, body: JSON.stringify({ action, ...fields }) }));
+    assert.equal(response.status, 200);
+    return response.json();
+  } };
+}
+const search = { department: 'adult', visitType: 'follow_up' };
+const details = { ...search, patientName, slotId: 'cal:' + replacement, reasonForVisit: 'Routine review' };
+async function checkMoves() {
+  const { id, call } = await session();
+  await withClinicState(id, s => { s.call.identity = { grant: { email, expiresAt: Date.now() + 100000 } }; });
+  const list = () => call('find_my_appointments', { purpose: 'reschedule' });
+  const select = (choice: Record<string,string>, reference?: string) => call('select_appointment', { choice, reference });
+  const lookup = await list();
+  assert.equal(lookup.appointments.length, 2);
+  const other = lookup.appointments.find((v: { date: string }) => v.date === '2026-12-17').reference;
+  assert.equal((await select({ weekday: 'friday' }, other)).status, 'clarification_required');
+  assert.equal((await call('search', search)).status, 'clarification_required');
+  assert.equal((await call('reset_intake')).status, 'continue_existing_appointment');
+  assert.equal((await select({})).status, 'clarification_required');
+  calendar.set('fri-late', entry('fri-late','2026-12-11T17:00:00.000Z'));
+  await list();
+  assert.equal((await select({ weekday:'friday' })).status, 'clarification_required');
+  assert.equal((await select({ date:'2026-12-11' })).status, 'clarification_required');
+  assert.equal((await select({ weekday:'friday', time:'10:00' })).appointment.date, '2026-12-11');
+  calendar.delete('fri-late');
+  await list();
+  // Reverse the already verified list too. The provider returns 17 before 11; the adapter sorts it.
+  await withClinicState(id, s => { s.call.cal!.foundReferences!.reverse(); });
+  const selected = await call('find_my_appointments', { audience:'voice', input: { purpose:'reschedule', original:{ weekday:'friday' } } });
+  assert.equal(selected.appointment.startsAt, undefined, 'Voice results supply Boston wall time');
+  assert.equal((await select({ weekday: 'friday' })).appointment.reference, selected.appointment.reference);
+  assert.equal(selected.appointment.date, '2026-12-11');
+  assert.match(selected.appointment.spokenDateTime, /Fri.*10:00 AM EST/);
+  const ref = selected.appointment.reference;
+  const options = await call('search', { ...search, date: '2026-12-14', preferredTime: '18:00' });
+  assert.equal(options.matches, false);
+  assert.deepEqual(options.options.map((s: { time: string }) => s.time), ['11:00']);
+  assert.match(options.options[0].spokenDateTime, /Mon.*11:00 AM EST/);
+  const move = (reference: string, slotId = details.slotId) => call('reschedule', { input: { reference, slotId, confirmed: true } });
+  assert.equal((await move(other)).status, 'not_found');
+  assert.equal((await move(ref, 'cal:2026-12-14T23:00:00.000Z')).status, 'search_again');
+  slots = [];
+  assert.equal((await call('search', search)).options.length, 0);
+  assert.equal((await move(ref)).status, 'search_again');
+  assert.equal((await call('reset_intake')).status, 'continue_existing_appointment');
+  slots = [replacement];
+  await call('search', search);
+  await call('select_slot', { slotId: details.slotId });
+  rejectMove = true;
+  assert.equal((await move(ref)).status, 'provider_unavailable');
+  assert.notEqual((await call('book', { ...details, confirmed:true })).status, 'booked');
+  assert.equal((await call('reset_intake')).status, 'continue_existing_appointment');
+  rejectMove = false;
+  loseMoveResponse = true;
+  assert.equal((await move(ref)).status, 'outcome_unknown');
+  assert.equal((await move(ref)).status, 'outcome_unknown');
+  assert.equal((await call('reset_intake')).status, 'outcome_unknown');
+  assert.equal((await call('booking_status')).status, 'rescheduled');
+  assert.equal((await move(ref)).status, 'rescheduled');
+  assert.equal(calendar.get('fri')?.start, replacement);
+  assert.deepEqual(calendar.get('thu'), thursday);
+  assert.equal(moves, 1); assert.equal(creates, 0);
+  await call('cancel', { input: { reference: ref, confirmed: true } });
+  const cancelled = await call('receipt');
+  assert.equal(cancelled.appointment.status, 'cancelled');
+  assert.deepEqual(cancelled.appointments.map((item: { reference: string }) => item.reference), [other]);
+  console.log('Verified Fri Dec 11 moved to Mon Dec 14 11 AM EST; Thu Dec 17 untouched; one successful move, zero creates.');
+}
+async function checkScreenSelection() {
+  const { call } = await session();
+  const second = '2026-12-14T17:00:00.000Z';
+  slots = [replacement, second];
+  const offer = await call('search', { ...search, preferredTime: '18:00' });
+  assert.equal(offer.matches, false);
+  assert.equal((await call('book', { ...details, confirmed: false })).status, 'clarification_required');
+  assert.equal((await call('select_slot', { slotId: details.slotId, audience: 'voice' })).status, 'clarification_required');
+  const first = await call('select_slot', { slotId: details.slotId });
+  assert.equal((await call('receipt')).bookingReview.id, first.reviewId);
+  const withNote = await call('book', { ...details, confirmed: false });
+  assert.notEqual(first.reviewId, withNote.reviewId);
+  const next = await call('select_slot', { slotId: 'cal:' + second });
+  assert.ok(next.reviewId);
+  assert.notEqual(withNote.reviewId, next.reviewId);
+  assert.match(next.readBack, /12:00 PM/);
+  assert.match(next.readBack, /Routine review/);
+  assert.equal((await call('selected_slot')).reviewId, next.reviewId);
+  assert.equal((await call('receipt')).bookingReview.id, next.reviewId);
+  assert.equal((await call('confirm_review', { reviewId: withNote.reviewId })).status, 'review_required');
+  assert.equal(creates, 0);
+  slots = [replacement];
+}
+
+async function checkConfirmations() {
+  for (const reply of ['That works for me.', 'Please put me down for that appointment.', 'click']) {
+    const { call, id } = await session();
+    await call('search', search);
+    const prepare = (reason = details.reasonForVisit) => call('book', { ...details, reasonForVisit: reason, confirmed:false });
+    await prepare('Previous note');
+    const old = (await call('receipt')).bookingReview.id;
+    await prepare();
+    const review = (await call('receipt')).bookingReview;
+    const say = (text: string, readBack: string, turnId: number, answerAt=Date.now()) =>
+      call('booking_reply', { submit:true, reviewId:review.id, turnId, reply:text, readBack, answerAt });
+    const before = creates;
+    assert.equal((await call('confirm_review',{reviewId:old})).status,'review_required');
+    const spoken = 'Taylor Example, your Adult care follow-up visit is Monday, December 14th at 11 AM for Routine review.';
+    assert.equal((await say('Yes', spoken, 1, Date.now()-10000)).status, 'review_required');
+    assert.equal((await say('Yes', 'Shall I book this appointment?', 2)).status, 'review_required');
+    const classify = (decision: string, text: string, reviewId = review.id) =>
+      call('booking_decision', { reviewId, decision, reply: text });
+    assert.equal((await classify('confirm', reply, old)).status, 'review_required');
+    // These are fixture model outputs. Real semantic classification is exercised with voice.
+    const otherReplies = [
+      ['decline', 'I would rather leave it for now.'],
+      ['change', 'Yes, but change the day.'],
+      ['unclear', 'That works for me only if my insurance covers it.'],
+    ];
+    for (const [i, [decision, text]] of otherReplies.entries()) {
+      assert.equal((await say(text, spoken, 3+i)).status, 'review_required');
+      assert.equal((await classify(decision, text)).status, 'not_confirmed');
+    }
+    // The model cannot approve by quoting only a positive prefix of the actual reply.
+    const conditional = 'That works for me only if my insurance covers it.';
+    await say(conditional, spoken, 7);
+    assert.equal((await classify('confirm', 'That works for me')).status, 'review_required');
+    assert.equal((await say('That works for me', spoken, 8)).status, 'review_required');
+    assert.equal(creates, before, 'A discarded quote cannot approve a later utterance');
+    assert.equal((await classify('unclear', 'That works for me')).status, 'not_confirmed');
+    assert.equal((await call('book', { ...details, confirmed:true })).status, 'confirmation_required');
+    assert.equal(creates, before);
+
+    if (reply === 'click') {
+      await Promise.all([1, 2].map(() => call('confirm_review', { reviewId:review.id })));
+    } else if (reply.startsWith('Please')) {
+      assert.equal((await classify('confirm', reply)).status, 'awaiting_reply');
+      assert.equal((await say(reply, spoken, 10)).status, 'booked');
+    } else {
+      assert.equal((await say(reply, spoken, 10)).status, 'review_required');
+      assert.equal((await classify('confirm', reply)).status, 'booked');
+    }
+    if (reply !== 'click') await classify('confirm', reply);
+    assert.equal(creates, before+1, reply);
+    assert.equal((await call('receipt')).appointment.startsAt,replacement);
+    assert.equal((await call('book',{...details,confirmed:true})).status,'already_booked');
+    assert.equal(creates,before+1);
+    await call('reset_intake');
+    await call('search', search);
+    await prepare();
+    const stale = (await call('receipt')).bookingReview.id;
+    await withClinicState(id,s=>{s.call.cal!.offer!.expires=Date.now()-1;});
+    assert.equal((await call('confirm_review',{reviewId:stale})).status,'review_required');
+    assert.equal(creates,before+1);
+  }
+  console.log('Paired transcript and model decision, both arrival orders, duplicate voice/click, changed and stale reviews passed.');
+}
+async function checkPatientLifecycle() {
+  const original = '2026-12-14T15:00:00.000Z';
+  const chosen = '2026-12-14T16:00:00.000Z';
+  const newTime = '2026-12-15T15:00:00.000Z';
+  for (let round = 1; round <= 3; round++) {
+    // A fresh fictional calendar and two signed call sessions for each journey.
+    calendar.clear();
+    calendar.set('thu', entry('thu', thursday.start));
+    slots = [original, chosen, newTime];
+    const initialCreates = creates;
+    const initialMoves = moves;
+    const initialCancels = cancels;
+    const caller = await session();
+    await caller.call('search', search);
+    const first = await caller.call('select_slot', { slotId: 'cal:' + original });
+    const second = await caller.call('select_slot', { slotId: 'cal:' + chosen });
+    assert.ok(first.reviewId && second.reviewId && first.reviewId !== second.reviewId);
+    const selected = await caller.call('receipt');
+    assert.equal(selected.selectedSlot.startsAt, chosen);
+    assert.equal(selected.bookingReview.id, second.reviewId);
+    assert.match(selected.bookingReview.summary, /11:00 AM/);
+    assert.equal((await caller.call('confirm_review', { reviewId: first.reviewId })).status, 'review_required');
+    assert.equal(creates, initialCreates);
+    assert.equal((await caller.call('confirm_review', { reviewId: second.reviewId })).status, 'booked');
+    assert.equal((await caller.call('receipt')).appointment.startsAt, chosen);
+
+    const returning = await session();
+    assert.equal((await returning.call('find_my_appointments')).status, 'verification_required');
+    await withClinicState(returning.id, state => { state.call.identity = { grant: { email, expiresAt: Date.now() + 60000 } }; });
+    const originalList = await returning.call('find_my_appointments', { purpose: 'reschedule' });
+    assert.equal(originalList.appointments.length, 2);
+    const selectedVisit = await returning.call('select_appointment', { choice: { weekday: 'monday' } });
+    assert.equal(selectedVisit.appointment.startsAt, chosen);
+    const reference = selectedVisit.appointment.reference;
+    await returning.call('search', { ...search, date: '2026-12-15', preferredTime: '10:00' });
+    const slotId = 'cal:' + newTime;
+    const moveReview = await returning.call('select_slot', { slotId });
+    assert.equal(moveReview.originalReference, reference);
+    assert.equal(moveReview.reviewId, undefined);
+    const move = (confirmed: boolean) => returning.call('reschedule', { input: { reference, slotId, confirmed } });
+    assert.equal((await move(false)).status, 'confirmation_required');
+    assert.equal((await move(true)).status, 'rescheduled');
+    assert.equal((await returning.call('receipt')).appointment.startsAt, newTime);
+    assert.equal((await returning.call('cancel', { input: { reference, confirmed: false } })).status, 'confirmation_required');
+    assert.equal((await returning.call('cancel', { input: { reference, confirmed: true } })).status, 'cancelled');
+    const final = await returning.call('receipt');
+    assert.equal(final.appointment.reference, reference);
+    assert.equal(final.appointment.status, 'cancelled');
+    assert.deepEqual(final.appointments.map((row: { startsAt: string }) => row.startsAt), [thursday.start]);
+    assert.equal(calendar.get('thu')?.status, 'accepted');
+    assert.deepEqual([creates-initialCreates, moves-initialMoves, cancels-initialCancels], [1,1,1]);
+    console.log('Signed clinic lifecycle ' + round + '/3: one create, one move, one cancellation, other visit intact.');
+  }
+}
+async function main(){ try {await checkMoves();await checkScreenSelection();await checkConfirmations();loseMoveResponse=false;await checkPatientLifecycle();} finally {globalThis.fetch=originalFetch;Date.now=originalNow;} }
+main().catch(e=>{console.error(e);process.exitCode=1;});

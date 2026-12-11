@@ -36,7 +36,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/v2/slots') return success({ [nextDay]: starts.map(start => ({ start, end: end(start) })) });
   if (url.pathname === '/v2/bookings' && method === 'POST') {
     const uid = 'booking-' + (booked.size + 1);
-    const booking = { uid, eventTypeId: 42, start: body.start, end: end(body.start), status: 'accepted', attendees: [{ name: body.attendee.name, email: body.attendee.email }], metadata: body.metadata, bookingFieldsResponses: dropNotes ? undefined : body.bookingFieldsResponses, location: 'Fictional clinic', hosts: [{ email: 'private-host@example.test' }], guests: ['private-guest@example.test'] };
+    const booking = { uid, eventTypeId: 42, start: body.start, end: end(body.start), status: 'accepted', attendees: [{ name: body.attendee.name, email: body.attendee.email }], metadata: body.metadata, bookingFieldsResponses: dropNotes ? undefined : body.bookingFieldsResponses, location: 'Video visit: https://meet.example.test/private-room', hosts: [{ email: 'private-host@example.test' }], guests: ['private-guest@example.test'] };
     booked.set(uid, booking);
     if (timeoutCreate) throw new Error('Simulated lost response after commit');
     return success(wrongOwnerResponse ? { ...booking, attendees: [{ name: 'Other', email: 'other@example.test' }] } : omitSummaryNotes ? { ...booking, bookingFieldsResponses: undefined } : booking);
@@ -88,7 +88,9 @@ let replyTurn = 0;
 async function approve(token: string, booking: Record<string, unknown>) {
   const review = await call(token, { ...booking, confirmed: false });
   assert.equal(review.status, 'confirmation_required');
-  const result = await call(token, { action: 'booking_reply', readBack: review.readBack, reply: 'Yes, please.', turnId: ++replyTurn });
+  const decision = await call(token, { action: 'booking_decision', reviewId: review.reviewId, decision: 'confirm', reply: 'Yes, please.' });
+  assert.equal(decision.status, 'awaiting_reply');
+  const result = await call(token, { action: 'booking_reply', reviewId: review.reviewId, readBack: review.readBack, reply: 'Yes, please.', turnId: ++replyTurn });
   assert.equal(result.status, 'confirmed');
 }
 const search = { action: 'search', department: 'adult', visitType: 'general_consultation' };
@@ -99,7 +101,7 @@ try {
   assert.equal(options.length, 3);
   const booking = { action: 'book', department: 'adult', visitType: 'general_consultation', slotId: options[0].id, patientName: 'Alice Demo', phone: '', reasonForVisit: '  Routine follow-up   requested by caller.  ', confirmed: true };
   assert.equal((await call(alice.token, { ...booking, patientName: 'Someone Else' })).status, 'contact_mismatch');
-  for (const invalid of ['x'.repeat(241), { text: 'not a string' }, 42]) {
+  for (const invalid of ['See https://example.test/notes', 'Go to www.example.org', 'x'.repeat(241), { text: 'not a string' }, 42]) {
     const beforeInvalid = requests.length;
     assert.equal((await call(alice.token, { ...booking, reasonForVisit: invalid })).status, 'invalid_request');
     assert.equal(requests.length, beforeInvalid, 'Invalid reason must not reach the provider');
@@ -121,6 +123,7 @@ try {
   const before = requests.length;
   const [first, duplicate] = await Promise.all([call(alice.token, booking), call(alice.token, booking)]);
   assert.equal(first.status, 'booked');
+  assert.doesNotMatch(JSON.stringify(first), /meet\.example|private-room/);
   assert.equal(first.appointment.reasonForVisit, 'Routine follow-up requested by caller.');
   const sent = requests.find(r => r.path === '/v2/bookings' && r.method === 'POST')!;
   assert.deepEqual(sent.body.bookingFieldsResponses, { notes: 'Visit: Adult care — Initial visit\nReason: Routine follow-up requested by caller.' });
@@ -130,6 +133,7 @@ try {
   assert.equal(requests.slice(before).filter(r => r.path === '/v2/bookings' && r.method === 'POST').length, 1);
   const receipt = await call(alice.token, { action: 'receipt' });
   assert.equal(receipt.appointment.status, 'booked');
+  assert.match(receipt.appointment.location, /https:\/\/meet\.example/);
   assert.doesNotMatch(JSON.stringify(receipt), /private-host|private-guest|booking-1|cal_test_only/);
   assert.equal((await call(alice.token, { action: 'lookup_appointment', input: { reference: first.appointment.reference, lastName: 'Demo' } })).status, 'verification_required');
   const bob = await session('bob@example.test');
@@ -142,6 +146,7 @@ try {
   await withClinicState(returning.id, state => { state.call.identity = { grant: { email: 'alice@example.test', expiresAt: Date.now() + 60000 } }; });
   const own = await call(returning.token, { action: 'find_my_appointments' });
   assert.equal(own.appointments.length, 1);
+  assert.doesNotMatch(JSON.stringify(own), /meet\.example|private-room/);
   assert.equal(own.appointment.patientName, 'Alice Demo');
   assert.equal(own.appointment.reasonForVisit, 'Routine follow-up requested by caller.');
   await withClinicState(returning.id, state => { state.call.identity!.grant!.expiresAt = Date.now() - 1; });

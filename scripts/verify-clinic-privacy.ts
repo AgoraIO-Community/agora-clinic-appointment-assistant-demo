@@ -52,7 +52,8 @@ async function grant(session: string) {
 async function approve(session: string) {
   const review = await calClinicAction(session, { ...book, confirmed: false });
   assert.equal(review.status, 'confirmation_required');
-  assert.equal((await recordClinicBookingReply(session, { readBack: review.readBack, turnId: 2, reply: 'Yes, book it.' })).status, 'confirmed');
+  assert.equal((await recordClinicBookingReply(session, { action: 'booking_decision', reviewId: review.reviewId, decision: 'confirm', reply: 'Yes, book it.' })).status, 'awaiting_reply');
+  assert.equal((await recordClinicBookingReply(session, { reviewId: review.reviewId, readBack: review.readBack, turnId: 2, reply: 'Yes, book it.' })).status, 'confirmed');
 }
 
 async function main() {

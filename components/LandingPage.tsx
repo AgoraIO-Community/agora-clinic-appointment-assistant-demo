@@ -13,12 +13,14 @@ import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { type ConversationPanelProps } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
+import { ClinicCaptions } from './ClinicCaptions';
 import { ClinicAppointmentWorkspace } from './ClinicAppointmentWorkspace';
+import { containsWebAddress } from '@/lib/clinic-intake';
 import { clinicRequest } from '@/lib/clinic-client';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
 import { ClinicVerification, type ClinicVerificationState } from './ClinicVerification';
-import { createClinicSnapshotSync } from './clinic-snapshot-sync';
+import { createClinicSnapshotSync, type ClinicSnapshot } from './clinic-snapshot-sync';
 import { CLINIC_FRONT_DESK, type Appointment, type Slot, type SlotSearch } from '@/lib/clinic-schedule';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
@@ -89,6 +91,7 @@ export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
   const [clinicSession, setClinicSession] = useState<string>();
   const [appointment, setAppointment] = useState<Appointment>();
+  const [bookingReview, setBookingReview] = useState<ClinicSnapshot['bookingReview']>();
   const [checkingBooking, setCheckingBooking] = useState(false);
   const [showFrontDesk, setShowFrontDesk] = useState(false);
   const [clinicConfig, setClinicConfig] = useState<ClinicConfig>();
@@ -183,6 +186,7 @@ export default function LandingPage() {
         setOfferExpiresAt(result.offerExpiresAt ?? null);
         setAvailabilityPending(!!result.availabilityPending);
         setCheckingBooking(result.checking);
+        setBookingReview(result.bookingReview);
         setShowFrontDesk(result.frontDesk);
         setOptions(result.options ?? []);
         setAppointments(result.appointments ?? []);
@@ -224,14 +228,15 @@ export default function LandingPage() {
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
     if (!clinicConfig || clinicConfigError) return;
-    if (clinicConfig.contactRequired && (!contact.patientName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()))) {
-      setContactError('Enter a sample patient name and a valid email before starting.');
+    if (clinicConfig.contactRequired && (!contact.patientName.trim() || containsWebAddress(contact.patientName) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()))) {
+      setContactError('Enter a sample name without a link and a valid email before starting.');
       return;
     }
     setContactError('');
     setClinicSession(undefined);
     setAppointment(undefined);
     setCheckingBooking(false);
+    setBookingReview(null);
     setShowFrontDesk(false);
     setSelectedSlot(undefined);
     setSearch(undefined);
@@ -466,13 +471,33 @@ export default function LandingPage() {
     finally { if (activeClinicSession.current === expectedSession) setChoicePending(false); }
   };
 
+  const confirmAppointment = async (reviewId: string) => {
+    if (!clinicSession || choicePending || !showConversation) return;
+    const session = clinicSession;
+    setChoicePending(true);
+    setChoiceError('');
+    try {
+      const result = await clinicRequest<{ status: string }>({ action: 'confirm_review', reviewId }, session);
+      if (activeClinicSession.current !== session) return;
+      if (!['booked', 'already_booked', 'awaiting_confirmation', 'rescheduled'].includes(result.status)) {
+        setChoiceError(result.status === 'outcome_unknown' ? 'Checking the original request. Refresh to check its status.' : 'The booking was not confirmed. Check the current appointment details.');
+      } else {
+        void sendClinicIntent('I used Confirm appointment on screen. Check the current appointment and tell me its status.', session).catch(() => {});
+      }
+    } catch {
+      if (activeClinicSession.current === session) setChoiceError('Could not check the result. Refresh the appointment view before trying again.');
+    } finally {
+      if (activeClinicSession.current === session) { setChoicePending(false); refreshReceipt(); }
+    }
+  };
+
   const receipt = {
     afterMessageId: '',
     content: <>
       <ClinicAppointmentWorkspace active={showConversation && !!clinicSession} options={options} selectedSlot={selectedSlot}
         appointment={appointment} appointments={verification?.status === 'verified' ? appointments : []} search={search} offerExpired={offerExpired} offerTruncated={offerTruncated} availabilityPending={availabilityPending}
         patientName={contact.patientName} checking={checkingBooking} pending={choicePending || availabilityPending}
-        onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
+        bookingReview={bookingReview} onConfirm={confirmAppointment} onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
         error={choiceError ? <>{choiceError}{retryIntent ? <Button size="sm" variant="outline" disabled={choicePending} onClick={() => void sendIntent(retryIntent)}>Retry request</Button> : null}</> : undefined}
         verification={showConversation && clinicSession ? <ClinicVerification key={verification?.expiresAt ?? clinicSession} session={clinicSession} verification={verification}
           available={clinicConfig?.verificationMode === 'cal_email'} onRefresh={refreshReceipt} onIdentityChange={identity => {
@@ -509,7 +534,7 @@ export default function LandingPage() {
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={handleEndConversation}
           onBuild={openBuild}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
-          clinicReceipt={receipt} clinicSession={clinicSession}
+          clinicReceipt={receipt} clinicSession={clinicSession} bookingReviewId={bookingReview?.id} onClinicRefresh={refreshReceipt}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
     </ScenarioShell>
@@ -588,6 +613,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
               </div>
             </div>
             {receipt?.content}
+            <ClinicCaptions turns={inspection.messages} />
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>

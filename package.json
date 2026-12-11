@@ -1,6 +1,6 @@
 {
   "name": "agora-clinic-appointment-assistant-demo",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Handle clinic questions and a Cal.com appointment workflow.",
   "private": true,
   "engines": {
@@ -16,7 +16,7 @@
     "verify:api": "node --import tsx scripts/verify-api-contracts.ts",
     "typecheck": "tsc --noEmit",
     "verify": "pnpm run doctor && pnpm run verify:template && pnpm run lint && pnpm run typecheck && pnpm run verify:api && pnpm run verify:conversation && pnpm run verify:feedback && pnpm run verify:signal && pnpm run verify:inspection && pnpm run verify:scenario && pnpm run build",
-    "verify:scenario": "node --import tsx scripts/verify-scenario.ts && node --import tsx scripts/verify-clinic-booking.ts && node --import tsx scripts/verify-clinic-identity.ts && node --import tsx scripts/verify-cal-provider.ts && node --import tsx scripts/verify-clinic-privacy.ts && node --import tsx scripts/verify-clinic-operations.ts && node --import tsx scripts/verify-clinic-ui-sync.ts && node --import tsx scripts/verify-clinic-workspace.ts && node --import tsx scripts/verify-clinic-captions.ts",
+    "verify:scenario": "node --import tsx scripts/verify-scenario.ts && node --import tsx scripts/verify-clinic-booking.ts && node --import tsx scripts/verify-clinic-identity.ts && node --import tsx scripts/verify-cal-provider.ts && node --import tsx scripts/verify-clinic-privacy.ts && node --import tsx scripts/verify-clinic-operations.ts && node --import tsx scripts/verify-clinic-ui-sync.ts && node --import tsx scripts/verify-clinic-workspace.ts && node --import tsx scripts/verify-clinic-captions.ts && node --import tsx scripts/verify-clinic-confirmation-flow.ts",
     "verify:template": "node scripts/verify-template.mjs",
     "verify:docker": "node scripts/verify-docker.mjs",
     "verify:feedback": "node --import tsx scripts/verify-feedback.ts",
