@@ -1,4 +1,4 @@
-import { prepareBookingReview } from './clinic-review';
+import { prepareBookingReview, prepareMoveReview } from './clinic-review';
 import { fitsClinicHours, formatSlot } from './clinic-schedule';
 import { withClinicState, type ClinicState } from './clinic-store';
 
@@ -48,18 +48,23 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
       return { status: 'clarification_required', message: 'Ask which exact alternative day and time the caller wants. Search using that choice, or let them choose on screen.' };
     }
     const cal = state.call.cal!;
-    const existing = cal.selected ? cal.appointments[cal.selected]?.appointment : undefined;
+    const stored = cal.selected ? cal.appointments[cal.selected] : undefined;
+    const existing = stored?.appointment;
+    const grant = state.call.identity?.grant;
+    if (stored && !stored.createdHere && (!grant || grant.expiresAt <= Date.now() || grant.email !== stored.email || state.call.contact?.email !== stored.email)) return { status: 'verification_required' };
     const newBooking = !cal.changingAppointment && !offer.previousReference && (!existing || existing.status === 'cancelled');
     if (slotId !== undefined) state.call.slotChoice = selectedSlot;
-    const review = newBooking && state.call.contact
-      ? prepareBookingReview(offer, selectedSlot, state.call.contact.patientName, offer.review?.reasonForVisit)
-      : undefined;
+    let review;
+    if (newBooking && state.call.contact) review = prepareBookingReview(offer, selectedSlot, state.call.contact.patientName, offer.review?.reasonForVisit);
+    if (existing && existing.status !== 'cancelled' && offer.previousReference === existing.reference && existing.id !== selectedSlot.id) {
+      review = prepareMoveReview(offer, existing, selectedSlot);
+    }
     return {
       ...(review ? { reviewId: review.id, readBack: review.readBack } : {}),
       ...(cal.changingAppointment && existing ? { originalReference: existing.reference, originalDateTime: formatSlot(existing) } : {}),
       status: 'selected', selectedSlot, department: offer.search.department, visitType: offer.search.visitType,
-      message: review ? 'Review ready. Use this readBack and reviewId for the current selection. If the caller wants to add or change a note, prepare the revised review before asking for consent.' :
-        'This selection does not change an appointment. For a move, read the original and replacement local times, then use reschedule_clinic_appointment after explicit consent.',
+      message: review ? 'Read this review and wait for consent. Use respond_to_clinic_appointment_review with this reviewId for the complete answer.' :
+        'This selection does not change an appointment. For a move, prepare a review of a different opening for the selected original visit.',
       agentMessage: `I selected ${formatSlot(selectedSlot)} on the appointment screen. Please check my current selected opening and review it with me. I have not confirmed a booking or time change yet.`,
     };
   });

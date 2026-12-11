@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { CalCallState } from './clinic-cal';
 import { BOOKING_QUESTION } from './clinic-consent';
-import { CLINIC_DEPARTMENTS, VISIT_TYPES, CLINIC_TIME_ZONE, type Slot } from './clinic-schedule';
+import { CLINIC_DEPARTMENTS, VISIT_TYPES, CLINIC_TIME_ZONE, formatSlot, type Appointment, type Slot } from './clinic-schedule';
 
 // Called inside the same clinic-state transaction that validates the offer and selection.
 export function prepareBookingReview(offer: NonNullable<CalCallState['offer']>, slot: Slot, patientName: string, reasonForVisit?: string) {
@@ -17,4 +17,12 @@ export function prepareBookingReview(offer: NonNullable<CalCallState['offer']>, 
   const facts = { patient: patientName, visit, department, weekday: local({ weekday: 'long' }),
     date: local({ month: 'long', day: 'numeric' }), time: local({ hour: 'numeric', minute: '2-digit' }), reason: reasonForVisit };
   return offer.review = { id: randomUUID(), preparedAt: Date.now(), slotId: slot.id, readBack, facts, reasonForVisit, approved: false };
+}
+
+export function prepareMoveReview(offer: NonNullable<CalCallState['offer']>, original: Appointment, target: Slot) {
+  const existing = offer.review;
+  if (existing?.id && existing.move?.reference === original.reference && existing.move.originalSlotId === original.id && existing.slotId === target.id) return existing;
+  const readBack = `Would you like me to move your appointment from ${formatSlot(original)} to ${formatSlot(target)}?`;
+  return offer.review = { id: randomUUID().slice(0, 8), preparedAt: Date.now(), slotId: target.id, readBack, approved: false,
+    move: { reference: original.reference, originalSlotId: original.id } };
 }

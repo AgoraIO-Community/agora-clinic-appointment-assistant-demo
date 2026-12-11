@@ -217,7 +217,7 @@ async function checkConfirmations() {
 async function checkPatientLifecycle() {
   const original = '2026-12-14T15:00:00.000Z';
   const chosen = '2026-12-14T16:00:00.000Z';
-  const newTime = '2026-12-15T15:00:00.000Z';
+  const newTime = '2026-12-15T16:00:00.000Z';
   for (let round = 1; round <= 3; round++) {
     // A fresh fictional calendar and two signed call sessions for each journey.
     calendar.clear();
@@ -248,14 +248,47 @@ async function checkPatientLifecycle() {
     const selectedVisit = await returning.call('select_appointment', { choice: { weekday: 'monday' } });
     assert.equal(selectedVisit.appointment.startsAt, chosen);
     const reference = selectedVisit.appointment.reference;
-    await returning.call('search', { ...search, date: '2026-12-15', preferredTime: '10:00' });
-    const slotId = 'cal:' + newTime;
-    const moveReview = await returning.call('select_slot', { slotId });
-    assert.equal(moveReview.originalReference, reference);
-    assert.equal(moveReview.reviewId, undefined);
-    const move = (confirmed: boolean) => returning.call('reschedule', { input: { reference, slotId, confirmed } });
-    assert.equal((await move(false)).status, 'confirmation_required');
-    assert.equal((await move(true)).status, 'rescheduled');
+    // The production incident had 16 half-hour starts. 11 AM was outside the old three examples.
+    slots = Array.from({ length: 16 }, (_, i) => new Date(Date.parse('2026-12-15T14:00:00Z') + i * 1800000).toISOString());
+    const day = await returning.call('search', { ...search, date: '2026-12-15', audience: 'voice' });
+    assert.deepEqual(day.options.slice(0, 3).map((s: { time: string }) => s.time), ['09:00', '09:30', '10:00']);
+    assert.ok(day.options.some((s: { time: string }) => s.time === '11:00'));
+    const prepare = (time: string) => returning.call('prepare_reschedule', { reference, date: '2026-12-15', time });
+    const ask = (input: Record<string, unknown>) => returning.call('prepare_reschedule', { audience: 'voice', input });
+    const unavailable = await ask({ original: { weekday: 'monday' }, date: '2026-12-15', weekday: 'tuesday', time: '18:00' });
+    assert.equal(unavailable.status, 'replacement_unavailable');
+    assert.equal(unavailable.appointment.reference, reference);
+    assert.equal((await returning.call('find_my_appointments', { purpose: 'reschedule' })).appointment.reference, reference);
+    const morning = await ask({ date: '2026-12-15', time: '10:30' });
+    assert.equal(morning.status, 'confirmation_required');
+    assert.match(morning.readBack, /Tue, Dec 15, 10:30 AM/);
+    const inconsistent = await ask({ date: '2026-12-16', weekday: 'tuesday', time: '13:30' });
+    assert.equal(inconsistent.status, 'clarification_required');
+    assert.equal((await returning.call('confirm_review', { reviewId: morning.reviewId })).status, 'review_required');
+    const fallback = await returning.call('search', { audience: 'voice', input: { ...search, date: '2026-12-15', preferredTime: '14:30' } });
+    assert.equal(fallback.status, 'confirmation_required');
+    assert.match(fallback.readBack, /Mon, Dec 14.*Tue, Dec 15, 2:30 PM/);
+    assert.equal(moves, initialMoves);
+    assert.equal((await prepare('18:00')).status, 'replacement_unavailable');
+    const review = await prepare('11:00');
+    assert.equal(review.status, 'confirmation_required');
+    assert.equal(review.selectedSlot.startsAt, newTime);
+    assert.match(review.readBack, /Mon, Dec 14, 11:00 AM EST.*Tue, Dec 15, 11:00 AM EST/);
+    const answer = (reviewId: string, decision: string) => returning.call('booking_decision', {
+      reviewId, decision, reply: 'I confirm the reschedule of the existing visit to Tuesday at eleven.',
+    });
+    assert.equal((await answer(reference, 'change')).status, 'review_required');
+    assert.equal(moves, initialMoves);
+    assert.equal((await answer(review.reviewId, 'decline')).status, 'not_confirmed');
+    assert.equal((await answer(review.reviewId, 'confirm')).status, 'review_required');
+    const pending = await returning.call('select_slot', { slotId: 'cal:' + newTime });
+    assert.notEqual(pending.reviewId, review.reviewId);
+    assert.equal(pending.originalReference, reference);
+    assert.equal((await returning.call('receipt')).bookingReview.kind, 'reschedule');
+    const approved = round === 2 ? await returning.call('confirm_review', { reviewId: pending.reviewId })
+      : await answer(pending.reviewId, 'confirm');
+    assert.equal(approved.status, 'rescheduled');
+    assert.equal((await answer(pending.reviewId, 'confirm')).status, 'rescheduled');
     assert.equal((await returning.call('receipt')).appointment.startsAt, newTime);
     assert.equal((await returning.call('cancel', { input: { reference, confirmed: false } })).status, 'confirmation_required');
     assert.equal((await returning.call('cancel', { input: { reference, confirmed: true } })).status, 'cancelled');

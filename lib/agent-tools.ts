@@ -68,13 +68,13 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
         additionalProperties: false,
       },
     }),
-    tool('book', 'book_clinic_appointment', 'Prepare a read-back with confirmed false. State the returned patient, visit, department, local date/time and optional reason once. Wait for the caller, then use respond_to_clinic_booking_review for their answer.', {
+    tool('book', 'book_clinic_appointment', 'Prepare a read-back with confirmed false. State the returned patient, visit, department, local date/time and optional reason once. Wait for the caller, then use respond_to_clinic_appointment_review for their answer.', {
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
       confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation of the time, visit type and optional reason' },
     }),
-    tool('booking_decision', 'respond_to_clinic_booking_review', 'For a NEW appointment with a returned reviewId only. For a reschedule or cancellation, use the relevant change tool with its appointment reference instead. Interpret the whole reply to the pending booking question in context. Confirm only if the caller clearly authorizes booking these exact details now. A condition, requested change, uncertainty, unrelated answer or refusal does not authorize booking. Include the entire caller reply, exactly as received, even when it contains a qualification.', {
+    tool('booking_decision', 'respond_to_clinic_appointment_review', 'For the current booking or reschedule review. Confirm means the caller accepts exactly what the review proposes, including a proposed move. Change means the caller wants DIFFERENT details than those in the review. Use the returned reviewId, never the original appointment reference. Interpret the whole reply to the pending booking question in context. Confirm only if the caller clearly authorizes booking these exact details now. A condition, requested change, uncertainty, unrelated answer or refusal does not authorize booking. Include the entire caller reply, exactly as received, even when it contains a qualification.', {
       reviewId: { type: 'string', description: 'Copy reviewId from the pending confirmation_required result.' },
       decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] },
       reply: { type: 'string', description: 'The complete current caller utterance, including any condition or correction. Do not paraphrase or truncate.' },
@@ -83,17 +83,13 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
     }),
     tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
-    tool('reschedule', 'reschedule_clinic_appointment', 'Move an open sample appointment to a returned replacement slot after the caller explicitly confirms the change.', {
-      input: {
-        type: 'object',
-        properties: {
-          reference: { type: 'string', description: 'Reference from the current or verified appointment' },
-          slotId: { type: 'string', description: 'Replacement slot ID from the most recent schedule search' },
-          confirmed: { type: 'boolean', description: 'True after the caller confirms the replacement date and time' },
-        },
-        required: ['reference', 'slotId', 'confirmed'],
-        additionalProperties: false,
-      },
+    tool('prepare_reschedule', 'prepare_clinic_reschedule', 'Use first whenever the caller wants to move an existing visit, including when they change the requested time. The service finds the verified original and checks the replacement together. Use only the facts the caller supplied. On later turns the service remembers the original. Read its question verbatim and wait for the answer.', {
+      input: { type: 'object', properties: {
+        original: { ...originalAppointment, description: 'Only facts spoken about the OLD appointment. A weekday alone is sufficient. Omit on follow-up turns.' },
+        date: { type: 'string', description: 'Requested NEW Boston date as YYYY-MM-DD.' },
+        weekday: { type: 'string', description: 'NEW weekday if the caller said one. Copy independently of the date.' },
+        time: { type: 'string', description: 'Requested NEW Boston start time as HH:mm.' },
+      }, additionalProperties: false },
     }),
     tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain on the calendar and can be retrieved through verified email lookup.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),

@@ -482,7 +482,7 @@ export default function LandingPage() {
       if (!['booked', 'already_booked', 'awaiting_confirmation', 'rescheduled'].includes(result.status)) {
         setChoiceError(result.status === 'outcome_unknown' ? 'Checking the original request. Refresh to check its status.' : 'The booking was not confirmed. Check the current appointment details.');
       } else {
-        void sendClinicIntent('I used Confirm appointment on screen. Check the current appointment and tell me its status.', session).catch(() => {});
+        void sendClinicIntent('I confirmed the reviewed details on screen. Check the current appointment and tell me its status.', session).catch(() => {});
       }
     } catch {
       if (activeClinicSession.current === session) setChoiceError('Could not check the result. Refresh the appointment view before trying again.');

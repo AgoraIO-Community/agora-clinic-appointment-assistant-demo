@@ -74,7 +74,8 @@ export function ClinicAppointmentWorkspace({
   const editTime = () => { setEditingSelection(selectionKey); setBrowsingReceipt(receiptKey); setChosenDay(selectedSlot?.date || day); setShowTimes(true); focusHeading(); };
   const showReview = active && bookingReview && !offerExpired && editingSelection !== selectionKey;
   const showScheduler = !!(showReview || search || appointment || selectedSlot || options.length);
-  const title = showReview ? 'Review your appointment' : showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
+  const reviewTitle = bookingReview?.kind === 'reschedule' ? 'Review your time change' : 'Review your appointment';
+  const title = showReview ? reviewTitle : showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
 
   return <section className="clinic-appointment-workspace" aria-label="Appointment workspace">
     {verification}
@@ -82,7 +83,7 @@ export function ClinicAppointmentWorkspace({
       <header className="clinic-scheduler-header"><div><h2 ref={heading} tabIndex={-1}>{title}</h2><p>{search ? `${CLINIC_DEPARTMENTS[search.department]} · ${VISIT_TYPES[search.visitType]}` : '30-minute clinic visit'}</p></div><span className="clinic-time-zone"><Clock3 aria-hidden="true" /> New York</span></header>
       {showReview && bookingReview ? <div className="clinic-selected-review">
         <p>{bookingReview.summary}</p>
-        <Button type="button" disabled={pending || checking || !onConfirm} onClick={() => onConfirm?.(bookingReview.id)}>Confirm appointment</Button>
+        <Button type="button" disabled={pending || checking || !onConfirm} onClick={() => onConfirm?.(bookingReview.id)}>{bookingReview.kind === 'reschedule' ? 'Confirm time change' : 'Confirm appointment'}</Button>
         <button className="clinic-text-action" type="button" disabled={pending} onClick={editTime}>Change time</button>
       </div> : showingReceipt && appointment ? <>
         <ClinicReceipt key={receiptKey} appointment={appointment} compact />

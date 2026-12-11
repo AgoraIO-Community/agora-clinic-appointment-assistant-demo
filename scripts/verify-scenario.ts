@@ -13,7 +13,7 @@ assert.match(getScenarioPrompt(), /Can you tell me what feels uncomfortable\?/);
 assert.match(getScenarioPrompt(), /Stop routine intake, scheduling and tool calls/);
 assert.match(getScenarioPrompt(), /A routine cough in a child can start with Pediatrics/);
 assert.match(getScenarioPrompt(), /A routine cough in an adult can start with Adult care/);
-assert.match(getScenarioPrompt(config.id, true), /obtain explicit agreement before reschedule_clinic_appointment/);
+assert.match(getScenarioPrompt(config.id, true), /call prepare_clinic_reschedule BEFORE speaking/);
 assert.match(getScenarioPrompt(), /Voice booking tools are unavailable/);
 assert.match(getScenarioPrompt(config.id, true), /Ask only for missing department, visit type and scheduling preferences/);
 assert.match(getScenarioPrompt(config.id, true), /617\) 555-0142/);

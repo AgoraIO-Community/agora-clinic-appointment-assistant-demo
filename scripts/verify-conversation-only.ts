@@ -89,8 +89,8 @@ async function main() {
     assert.deepEqual(tools.map((tool) => tool.function.name), [
       'select_clinic_opening', 'show_selected_clinic_opening',
       'search_earliest_clinic_openings', 'search_dated_clinic_openings', 'search_clinic_schedule',
-      'book_clinic_appointment', 'respond_to_clinic_booking_review', 'check_clinic_booking',
-      'show_current_clinic_appointment', 'reschedule_clinic_appointment', 'reset_clinic_intake',
+      'book_clinic_appointment', 'respond_to_clinic_appointment_review', 'check_clinic_booking',
+      'show_current_clinic_appointment', 'prepare_clinic_reschedule', 'reset_clinic_intake',
       'show_clinic_front_desk', 'cancel_clinic_appointment', 'request_appointment_verification', 'find_my_clinic_appointments', 'select_my_clinic_appointment',
     ]);
     for (const tool of tools) {
