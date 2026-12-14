@@ -9,6 +9,7 @@ export interface AgoraTokenData {
   uid: string;
   channel: string;
   agentId?: string;
+  agentUid?: string;
   startedAt?: number;
 }
 
@@ -23,6 +24,7 @@ export interface StopConversationRequest {
 }
 
 export interface AgentResponse {
+  agent_uid: string;
   agent_id: string;
   create_ts: number;
   state: string;

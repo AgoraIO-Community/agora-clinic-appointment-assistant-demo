@@ -17,7 +17,6 @@ import { ClinicCaptions } from './ClinicCaptions';
 import { ClinicAppointmentWorkspace } from './ClinicAppointmentWorkspace';
 import { containsWebAddress } from '@/lib/clinic-intake';
 import { clinicRequest } from '@/lib/clinic-client';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
 import { ClinicVerification, type ClinicVerificationState } from './ClinicVerification';
 import { createClinicSnapshotSync, type ClinicSnapshot } from './clinic-snapshot-sync';
@@ -290,7 +289,9 @@ export default function LandingPage() {
               setAgentJoinError(true);
               return null;
             }
-            return res.json() as Promise<AgentResponse>;
+            const agent = (await res.json()) as AgentResponse;
+            if (!agent.agent_uid) setAgentJoinError(true);
+            return agent;
           })
           .catch((err) => {
             console.error('Failed to start conversation with agent:', err);
@@ -316,7 +317,12 @@ export default function LandingPage() {
       setRtmClient(rtm);
       if (agentData?.bookingEnabled) setClinicSession(agentData.clinicSession);
       setRtmUpdates(agentData?.rtmUpdates === true);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
+      setAgoraData({
+        ...responseData,
+        agentId: agentData?.agent_id,
+        agentUid: agentData?.agent_uid,
+        startedAt: Date.now(),
+      });
       setShowConversation(true);
     } catch (err) {
       setError(`Could not connect to ${getScenarioPresentation().name}. Please try again.`);
@@ -432,8 +438,8 @@ export default function LandingPage() {
 
   const sendClinicIntent = async (message: string, expectedSession: string) => {
     const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
-    if (activeClinicSession.current !== expectedSession) throw new Error('The call has ended.');
-    await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
+    if (activeClinicSession.current !== expectedSession || !agoraData?.agentUid) throw new Error('The call has ended.');
+    await AgoraVoiceAI.getInstance().sendText(agoraData.agentUid, {
       messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.APPEND,
       responseInterruptable: true, text: message,
     });

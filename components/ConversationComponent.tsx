@@ -23,7 +23,6 @@ import {
 } from 'agora-agent-client-toolkit';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
   normalizeTimestampMs,
   normalizeTranscript,
@@ -124,7 +123,7 @@ export default function ConversationComponent({
   // Tracks granular RTC connection state for the status dot.
   // Agora states: DISCONNECTED | CONNECTING | CONNECTED | DISCONNECTING | RECONNECTING
   const [connectionState, setConnectionState] = useState<string>('CONNECTING');
-  const agentUID = String(DEFAULT_AGENT_UID);
+  const agentUID = agoraData.agentUid ?? '';
   const [joinedUID, setJoinedUID] = useState<UID>(0);
 
   // Transcript + agent state — managed with AgoraVoiceAI (see effect below).

@@ -261,8 +261,8 @@ async function verifyInviteAgentSuccess() {
       'POST /api/invite-agent should pass the requested channel to createSession',
     );
     assert(
-      sessionConfig.agentUid === '123456',
-      'POST /api/invite-agent should use the shared default agent UID',
+      typeof body.agent_uid === 'string' && body.agent_uid === sessionConfig.agentUid,
+      'The browser must receive the agent UID used for the session',
     );
     assert(
       JSON.stringify(sessionConfig.remoteUids) ===
@@ -346,6 +346,7 @@ async function verifyRealTokenLifetimes() {
       verifySignature(certificate: string): boolean;
       issueTs: number;
       expire: number;
+      services: Array<{ __uid?: Buffer; __user_id?: Buffer }>;
     };
   };
   const lifetimes: Record<string, number> = {};
@@ -356,10 +357,12 @@ async function verifyRealTokenLifetimes() {
     assert(parsed.verifySignature(process.env.NEXT_AGORA_APP_CERTIFICATE!), label + ': invalid signature');
     assert(Math.abs(parsed.issueTs - Math.floor(Date.now() / 1000)) <= 5, label + ': stale issue time');
     lifetimes[label] = parsed.expire;
+    return parsed;
   };
   const { GET } = await import('../app/api/generate-agora-token/route');
   const clientResponse = await GET(new NextRequest('http://localhost/api/generate-agora-token?uid=4321&channel=expiry-regression'));
   inspect('browser', (await getJson(clientResponse)).token);
+  const agentUids = new Map<string, string>();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).pathname;
@@ -367,8 +370,14 @@ async function verifyRealTokenLifetimes() {
     assert(typeof authorization === 'string' && authorization.startsWith('agora token='), 'SDK request must use server-only Agora token auth');
     inspect(path.endsWith('/join') ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length));
     if (path.endsWith('/join')) {
-      const body = JSON.parse(String(init?.body)) as { properties: { token: string; llm: { max_history: number } } };
-      inspect('agent-rtc-rtm', body.properties.token);
+      const body = JSON.parse(String(init?.body)) as { properties: { channel: string; agent_rtc_uid: string; token: string; llm: { max_history: number } } };
+      const { channel, agent_rtc_uid: uid, token } = body.properties;
+      const parsed = inspect('agent-rtc-rtm', token);
+      assertStrict.match(uid, /^[1-9][0-9]*$/);
+      assert(Number(uid) >= 10_000_000 && Number(uid) < 2 ** 31, 'Agent UID must be outside the browser range');
+      assertStrict.equal(parsed.services.find(s => s.__uid)?.__uid?.toString(), uid);
+      assertStrict.equal(parsed.services.find(s => s.__user_id)?.__user_id?.toString(), uid);
+      agentUids.set(channel, uid);
       assert(body.properties.llm.max_history === 50, 'SDK join payload must keep a conversation history limit of 50');
       return Response.json({ agent_id: 'expiry-regression-agent', state: 'RUNNING' });
     }
@@ -377,10 +386,18 @@ async function verifyRealTokenLifetimes() {
   };
   try {
     const { POST: invite } = await import('../app/api/invite-agent/route');
-    const response = await invite(new NextRequest('http://localhost/api/invite-agent', {
-      method: 'POST', body: JSON.stringify({ clinicContact: { patientName: 'Sample Caller', email: 'caller@example.test' }, requester_id: '4321', channel_name: 'expiry-regression' }),
-    }));
-    assert(response.status === 200, 'Real SDK start serialization should succeed with an intercepted transport');
+    const start = async (channel: string) => {
+      const response = await invite(new NextRequest('http://localhost/api/invite-agent', {
+        method: 'POST',
+        body: JSON.stringify({ clinicContact: { patientName: 'Sample Caller', email: 'caller@example.test' }, requester_id: '4321', channel_name: channel }),
+      }));
+      assertStrict.equal(response.status, 200);
+      const { agent_uid } = await getJson(response);
+      assertStrict.equal(agent_uid, agentUids.get(channel), 'The browser must receive the signed UID');
+      return agent_uid;
+    };
+    const [first, second] = await Promise.all([start('expiry-regression'), start('other-channel')]);
+    assertStrict.notEqual(first, second, 'Concurrent sessions under the same App ID need distinct RTM identities');
     const { POST: stop } = await import('../app/api/stop-conversation/route');
     const stopped = await stop(new Request('http://localhost/api/stop-conversation', {
       method: 'POST', body: JSON.stringify({ agent_id: 'expiry-regression-agent' }),
