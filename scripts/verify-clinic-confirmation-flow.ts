@@ -12,6 +12,8 @@ process.env.CAL_API_KEY = 'offline';
 process.env.CAL_EVENT_TYPE_ID = '42';
 delete process.env.REDIS_URL;
 delete process.env.VERCEL_ENV;
+delete process.env.AGORA_CUSTOMER_ID;
+delete process.env.AGORA_CUSTOMER_SECRET;
 const originalFetch = globalThis.fetch;
 const toEnd = (start: string) => new Date(Date.parse(start) + 30 * 60000).toISOString();
 const email = 'taylor@example.test';
@@ -151,6 +153,54 @@ async function checkScreenSelection() {
   slots = [replacement];
 }
 
+async function checkDeclines() {
+  const reply = 'Please do not book anything. I want to decide later.';
+  const before = creates;
+  for (const order of ['decision only', 'decision first', 'transcript first', 'transcript only']) {
+    const { call, id } = await session();
+    await call('search', search);
+    const { reviewId, readBack } = await call('select_slot', { slotId: details.slotId });
+    assert.ok(reviewId);
+    const transcript = () => call('booking_reply', { reviewId, reply, readBack, submit: true, turnId: 1, answerAt: Date.now() });
+    const decline = () => call('booking_decision', { reviewId, reply, decision: 'decline' });
+    const click = () => call('confirm_review', { reviewId });
+    if (order === 'transcript first' || order === 'transcript only') {
+      assert.equal((await transcript()).status, 'review_required');
+      assert.equal((await call('receipt')).bookingReview.awaitingDecision, true);
+      assert.equal((await click()).status, 'review_required');
+    }
+    if (order === 'transcript only') {
+      assert.equal((await call('selected_slot')).reviewId, reviewId);
+      const fresh = await call('select_slot', { slotId: details.slotId });
+      assert.ok(fresh.reviewId && fresh.reviewId !== reviewId);
+      assert.equal((await decline()).status, 'review_required');
+      assert.equal((await click()).status, 'review_required');
+      assert.equal((await call('receipt')).bookingReview.awaitingDecision, false);
+      assert.equal(creates, before);
+      continue;
+    }
+    await withClinicState(id, state => { state.call.rtm = { channel: 'fixture', revision: 0 }; });
+    assert.equal((await decline()).status, 'not_confirmed');
+    assert.equal(await withClinicState(id, state => state.call.rtm?.revision), 1);
+    if (order === 'decision first') assert.equal((await transcript()).status, 'review_required');
+    const cleared = await call('receipt');
+    assert.equal(cleared.bookingReview, null);
+    assert.equal(cleared.selectedSlot, null);
+    assert.ok(cleared.options.some((slot: { id: string }) => slot.id === details.slotId));
+    assert.equal((await click()).status, 'review_required');
+    assert.equal((await call('selected_slot')).status, 'selection_unavailable');
+    assert.equal((await call('booking_decision', { reviewId, reply: 'Yes', decision: 'confirm' })).status, 'review_required');
+
+    const fresh = await call('select_slot', { slotId: details.slotId });
+    assert.ok(fresh.reviewId && fresh.reviewId !== reviewId);
+    assert.equal((await decline()).status, 'review_required');
+    assert.equal((await click()).status, 'review_required');
+    assert.equal((await call('receipt')).bookingReview.id, fresh.reviewId);
+    assert.equal(creates, before);
+  }
+  console.log('Declined bookings retire the review and reject stale confirmation in both arrival orders.');
+}
+
 async function checkConfirmations() {
   for (const reply of ['That works for me.', 'Please put me down for that appointment.', 'click']) {
     const { call, id } = await session();
@@ -172,13 +222,13 @@ async function checkConfirmations() {
     assert.equal((await classify('confirm', reply, old)).status, 'review_required');
     // These are fixture model outputs. Real semantic classification is exercised with voice.
     const otherReplies = [
-      ['decline', 'I would rather leave it for now.'],
       ['change', 'Yes, but change the day.'],
       ['unclear', 'That works for me only if my insurance covers it.'],
     ];
     for (const [i, [decision, text]] of otherReplies.entries()) {
       assert.equal((await say(text, spoken, 3+i)).status, 'review_required');
       assert.equal((await classify(decision, text)).status, 'not_confirmed');
+      assert.equal((await call('receipt')).bookingReview.id, review.id);
     }
     // The model cannot approve by quoting only a positive prefix of the actual reply.
     const conditional = 'That works for me only if my insurance covers it.';
@@ -301,5 +351,5 @@ async function checkPatientLifecycle() {
     console.log('Signed clinic lifecycle ' + round + '/3: one create, one move, one cancellation, other visit intact.');
   }
 }
-async function main(){ try {await checkMoves();await checkScreenSelection();await checkConfirmations();loseMoveResponse=false;await checkPatientLifecycle();} finally {globalThis.fetch=originalFetch;Date.now=originalNow;} }
+async function main(){ try {await checkMoves();await checkScreenSelection();await checkDeclines();await checkConfirmations();loseMoveResponse=false;await checkPatientLifecycle();} finally {globalThis.fetch=originalFetch;Date.now=originalNow;} }
 main().catch(e=>{console.error(e);process.exitCode=1;});

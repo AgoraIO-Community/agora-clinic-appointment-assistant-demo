@@ -55,7 +55,12 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
     const newBooking = !cal.changingAppointment && !offer.previousReference && (!existing || existing.status === 'cancelled');
     if (slotId !== undefined) state.call.slotChoice = selectedSlot;
     let review;
-    if (newBooking && state.call.contact) review = prepareBookingReview(offer, selectedSlot, state.call.contact.patientName, offer.review?.reasonForVisit);
+    if (newBooking && state.call.contact) {
+      const reason = offer.review?.reasonForVisit;
+      // A deliberate reselection can recover a missing decision. Reading the slot cannot.
+      if (slotId !== undefined && offer.review?.heardReply !== undefined) delete offer.review;
+      review = prepareBookingReview(offer, selectedSlot, state.call.contact.patientName, reason);
+    }
     if (existing && existing.status !== 'cancelled' && offer.previousReference === existing.reference && existing.id !== selectedSlot.id) {
       review = prepareMoveReview(offer, existing, selectedSlot);
     }

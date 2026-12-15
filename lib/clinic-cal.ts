@@ -486,6 +486,12 @@ export async function recordClinicBookingReply(session: string, body: Record<str
         (reviewId !== undefined && review.id !== reviewId)) return { result: { status: 'review_required',
       message: 'Read the current selected opening again for its reviewId and details. An appointment reference is not a reviewId.' } };
 
+    // Retire the exact proposal even when the final transcript has not arrived yet.
+    if (model && decision === 'decline') {
+      delete offer.review;
+      if (state.call.slotChoice?.id === review.slotId) delete state.call.slotChoice;
+      return { result: { status: 'not_confirmed' } };
+    }
     if (review.move) {
       // A move already uses explicit model consent; bind it to the server-reviewed original and replacement.
       if (!click && !model) return { result: { status: 'awaiting_decision' } };
@@ -496,6 +502,8 @@ export async function recordClinicBookingReply(session: string, body: Record<str
       return { move: { reviewId: review.id, input: { reference: review.move.reference, slotId: review.slotId, confirmed: true } } };
     }
     if (click) {
+      // A submitted voice reply can still resolve to a refusal.
+      if (review.heardReply !== undefined) return { result: { status: 'review_required' } };
       review.approved = true;
     } else {
       if (model) {
@@ -626,7 +634,12 @@ export async function getCalReceipt(session: string) {
       return visit.status !== 'cancelled' && Date.parse(visit.startsAt) > Date.now() ? [visit] : [];
     });
     const review = cal?.offer?.review;
-    const bookingReview = review?.id && cal!.offer!.expires > Date.now() && (!review.move || review.move.reference === item?.reference) ? { id: review.id, kind: review.move ? 'reschedule' as const : 'book' as const, summary: review.readBack.split(BOOKING_QUESTION)[0].trim() } : null;
+    const bookingReview = review?.id && cal!.offer!.expires > Date.now() && (!review.move || review.move.reference === item?.reference) ? {
+      id: review.id,
+      kind: review.move ? 'reschedule' as const : 'book' as const,
+      summary: review.readBack.split(BOOKING_QUESTION)[0].trim(),
+      awaitingDecision: review.heardReply !== undefined,
+    } : null;
     return { ...clinicWorkspaceSnapshot(state), appointment: item ?? null, bookingReview, appointments, shownAt: item?.bookedAt, checking: cal?.operation?.status === 'pending' || cal?.operation?.status === 'uncertain', frontDesk: (state.call.frontDeskUntil || 0) > Date.now(), provider: 'cal' as const };
   });
 }
