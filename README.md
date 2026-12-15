@@ -22,7 +22,7 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 ## Features
 
 - **Clinic information:** ask about configured hours, location, specialties, and access.
-- **Book a demo visit:** confirm the visit type, choose an available time, and confirm your selection.
+- **Book a demo visit:** confirm the visit type, say the exact start time or click an opening, then confirm the details. If voice confirmation is unclear, use the appointment card. After an empty verified lookup, you can book a new visit in the same call.
 - **Visit details for the provider:** optionally give a brief reason for the appointment. The agent reads it back, and the server saves the visit type and reason in Cal.com booking notes and shows the reason on the receipt.
 - **Visit preparation:** ask what information and questions to prepare for the actual clinic.
 - **Appointment lifecycle:** book, check, reschedule and cancel through server tools. Use a dedicated Cal.com demo calendar.

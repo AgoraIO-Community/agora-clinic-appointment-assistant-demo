@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     calConfig();
     if (body.action === 'booking_reply' || body.action === 'confirm_review' || body.action === 'booking_decision') {
       const result = await recordClinicBookingReply(session, body);
-      if (result.appointment || result.status === 'outcome_unknown' || result.status === 'not_confirmed') {
+      if (result.appointment || result.status === 'outcome_unknown' || result.status === 'not_confirmed' || result.reviewId) {
         await notifyClinicChange(session);
       }
       return response(result.appointment && body.audience === 'voice' ? { ...result, appointment: voiceAppointment(result.appointment, true) } : result);

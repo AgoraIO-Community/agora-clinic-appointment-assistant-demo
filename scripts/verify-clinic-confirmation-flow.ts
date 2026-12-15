@@ -351,5 +351,123 @@ async function checkPatientLifecycle() {
     console.log('Signed clinic lifecycle ' + round + '/3: one create, one move, one cancellation, other visit intact.');
   }
 }
-async function main(){ try {await checkMoves();await checkScreenSelection();await checkDeclines();await checkConfirmations();loseMoveResponse=false;await checkPatientLifecycle();} finally {globalThis.fetch=originalFetch;Date.now=originalNow;} }
+const voice = { audience: 'voice' };
+const morning = { ...voice, department: 'adult', visitType: 'general_consultation', date: '2026-12-16', period: 'morning' };
+const original = { date: morning.date, time: '09:00' };
+
+async function checkVoiceChoice() {
+  const { call } = await session();
+  const day = await call('search', morning);
+  assert.equal(day.options.length, 6);
+  const slotId = day.options[0].id;
+  assert.equal((await call('select_slot', { ...voice, slotId })).status, 'clarification_required');
+  assert.equal((await call('book', { ...morning, patientName, slotId, confirmed: false })).status, 'clarification_required');
+  assert.equal((await call('receipt')).bookingReview, null);
+  const clicked = await call('select_slot', { slotId: day.options[3].id });
+  assert.equal((await call('selected_slot', voice)).reviewId, clicked.reviewId);
+  const exact = await call('search', { ...morning, preferredTime: '09:30' });
+  const chosen = await call('select_slot', { ...voice, slotId: exact.options[0].id });
+  assert.match(chosen.readBack, /9:30 AM/);
+}
+
+async function checkVoiceReview() {
+  const before = creates;
+  const { call } = await session();
+  const offer = await call('search', { ...morning, preferredTime: original.time });
+  const slotId = offer.options[0].id;
+  const selected = await call('select_slot', { ...voice, slotId });
+  const reply = "No. I mean, that's okay.";
+  const decision = (reviewId: string, reply: string) =>
+    call('booking_decision', { ...voice, reviewId, decision: 'confirm', reply });
+  const transcript = (reviewId: string, turnId: number, reply: string, readBack = selected.readBack) =>
+    call('booking_reply', { submit: true, reviewId, turnId, reply, readBack, answerAt: Date.now() });
+
+  await transcript(selected.reviewId, 9, reply, selected.readBack.replace(patientName, 'you'));
+  const rejected = await decision(selected.reviewId, "That's okay.");
+  assert.equal(rejected.status, 'review_required');
+  assert.match(rejected.message, /not booked/i);
+  assert.equal((await call('booking_status', { ...voice, slotId })).status, 'review_required');
+  const current = (await call('receipt')).bookingReview.id;
+  assert.notEqual(current, selected.reviewId);
+  assert.equal((await transcript(selected.reviewId, 10, "That's okay.")).status, 'review_required');
+  assert.equal((await call('confirm_review', { reviewId: selected.reviewId })).status, 'review_required');
+  assert.equal((await call('receipt')).bookingReview.awaitingDecision, false);
+  await transcript(current, 11, reply);
+  assert.equal((await decision(current, "That's okay.")).status, 'review_required');
+  await transcript(current, 13, reply);
+  assert.equal((await decision(current, reply)).status, 'not_confirmed');
+  assert.equal(creates, before);
+
+  const consent = 'Yes, please book that visit.';
+  const pending = decision(current, consent);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  await transcript(current, 15, consent);
+  const confirmed = await pending;
+  assert.equal(confirmed.status, 'booked');
+  assert.equal(confirmed.appointment.id, slotId);
+  assert.equal((await decision(current, consent)).status, 'booked');
+  assert.equal((await call('booking_status', { ...voice, slotId: 'other' })).status, 'not_found');
+  assert.equal(creates, before + 1);
+  const move = await call('prepare_reschedule', { ...voice, input: { original } });
+  assert.equal(move.appointment.id, slotId);
+}
+
+async function checkDelayedVoiceDecision() {
+  const before = creates;
+  const { call } = await session();
+  const day = await call('search', morning);
+  const first = await call('select_slot', { slotId: day.options[0].id });
+  const pending = call('booking_decision', { ...voice, reviewId: first.reviewId, decision: 'confirm', reply: 'Yes.' });
+  const next = await call('select_slot', { slotId: day.options[1].id });
+  assert.equal((await pending).status, 'review_required');
+  assert.equal((await call('receipt')).bookingReview.id, next.reviewId);
+  assert.equal(creates, before);
+}
+
+async function checkEmptyReschedule() {
+  calendar.clear();
+  const { call, id } = await session();
+  const request = { ...voice, input: { original } };
+  const day = await call('search', { ...morning, preferredTime: original.time });
+  const tentative = await call('select_slot', { ...voice, slotId: day.options[0].id });
+  assert.equal((await call('prepare_reschedule', request)).status, 'clarification_required');
+  assert.equal((await call('confirm_review', { reviewId: tentative.reviewId })).status, 'review_required');
+  assert.equal((await call('search', morning)).status, 'available');
+  assert.equal((await call('prepare_reschedule', request)).status, 'verification_required');
+  assert.equal((await call('reset_intake')).status, 'continue_existing_appointment');
+  await withClinicState(id, state => { state.call.identity = { grant: { email, expiresAt: Date.now() + 60000 } }; });
+  const lookup = await call('find_my_appointments', { ...voice, input: { purpose: 'reschedule', original } });
+  assert.equal(lookup.status, 'not_found');
+  assert.equal((await call('search', { ...voice, ...search })).status, 'available');
+  assert.equal((await call('search', { ...morning, period: 'any' })).status, 'available');
+  assert.equal((await call('search', morning)).status, 'available');
+  assert.equal((await call('prepare_reschedule', request)).status, 'not_found');
+  assert.equal((await call('reset_intake')).status, 'ready');
+  const retry = await call('search', morning);
+  const chosen = await call('select_slot', { slotId: retry.options[2].id });
+  assert.equal((await call('confirm_review', { reviewId: chosen.reviewId })).status, 'booked');
+  assert.equal(calendar.size, 1);
+}
+
+async function main() {
+  try {
+    await checkMoves();
+    await checkScreenSelection();
+    await checkDeclines();
+    await checkConfirmations();
+    loseMoveResponse = false;
+    await checkPatientLifecycle();
+    calendar.clear();
+    slots = Array.from({ length: 6 }, (_, index) =>
+      new Date(Date.parse('2026-12-16T14:00:00Z') + index * 1800000).toISOString());
+    await checkVoiceChoice();
+    await checkVoiceReview();
+    await checkDelayedVoiceDecision();
+    await checkEmptyReschedule();
+    console.log('Voice time selection, complete consent, tentative changes and empty verified lookup passed.');
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalNow;
+  }
+}
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4,6 +4,11 @@ export function spokenWords(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+// A model's "confirm" cannot override a correction, negative or condition in the same answer.
+export function needsConsentClarification(reply: string) {
+  return /\b(?:no|nope|not|don t|do not|can t|cannot|won t|wait|hold on|i mean|instead|but|unless|if|maybe|unsure)\b/.test(spokenWords(reply));
+}
+
 export interface ClinicReviewFacts {
   patient: string;
   visit: string;
