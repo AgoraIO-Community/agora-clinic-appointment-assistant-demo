@@ -67,33 +67,37 @@ export function QuickstartPreCallCard({
   bookingSetup?: ReactNode;
 }) {
   return (
-    <section className="demo-welcome">
-      <h2>{scenario.name}</h2>
-      <p className="demo-lead">{scenario.summary}</p>
-      <ScenarioFeatures scenario={scenario} />
-      {bookingSetup}
-      <div className="demo-welcome-actions">
-        <Button
-          size="lg"
-          disabled={isLoading || disabled}
-          aria-busy={isLoading}
-          onClick={onStart}
-        >
-          {isLoading ? (
-            <Loader2 className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <Mic data-icon="inline-start" />
-          )}
-          {isLoading ? 'Connecting…' : scenario.startLabel}
-        </Button>
-        <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
+    <>
+      <div className="clinic-entry-heading">
+        <h2>{scenario.name}</h2>
+        <p className="demo-lead">{scenario.summary}</p>
       </div>
-      <UseCaseRequestLink onOpen={onRequestUseCase} />
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-    </section>
+      <section className="demo-welcome">
+        <ScenarioFeatures scenario={scenario} />
+        {bookingSetup}
+        <div className="demo-welcome-actions">
+          <Button
+            size="lg"
+            disabled={isLoading || disabled}
+            aria-busy={isLoading}
+            onClick={onStart}
+          >
+            {isLoading ? (
+              <Loader2 className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <Mic data-icon="inline-start" />
+            )}
+            {isLoading ? 'Connecting…' : scenario.startLabel}
+          </Button>
+          <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
+        </div>
+        <UseCaseRequestLink onOpen={onRequestUseCase} />
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </section>
+    </>
   );
 }
