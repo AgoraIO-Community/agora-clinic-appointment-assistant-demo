@@ -24,10 +24,17 @@ function normalizeFact(value: string) {
     .replace(/\b([ap])\.\s*m\./gi, '$1m').replace(/\b(\d{1,2}):00\s*([ap])/gi, '$1 $2'));
 }
 
+function normalizedReview(value: string) {
+  return normalizeFact(value).replace(
+    /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december)\b/g,
+    word => word.slice(0, 3),
+  );
+}
+
 // Compare the spoken values with the server's original review, allowing reordered facts
 // and a missing closing question. An unrecognized paraphrase can still be confirmed on screen.
 export function matchesClinicReview(text: string, readBack: string, facts?: ClinicReviewFacts) {
-  if (spokenWords(text) === spokenWords(readBack)) return true;
+  if (normalizedReview(text) === normalizedReview(readBack)) return true;
   if (!facts) return false;
   let remaining = ' ' + normalizeFact(text) + ' ';
   for (const fact of [facts.patient, facts.visit, facts.department, facts.date, facts.time, facts.reason].filter(Boolean)) {

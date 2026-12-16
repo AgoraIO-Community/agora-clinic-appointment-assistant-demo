@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import type { ClinicSnapshot } from './clinic-snapshot-sync';
 import { Button } from './ui/button';
+import { ClinicVisitEditor, type VisitAction } from './ClinicVisitEditor';
 import { ClinicReceipt } from './ClinicReceipt';
 import { clinicSearchDateRange, CLINIC_TIME_ZONE, CLINIC_DEPARTMENTS, VISIT_TYPES, formatSlot, type Appointment, type Slot, type SlotSearch } from '@/lib/clinic-schedule';
 
@@ -15,9 +16,10 @@ const dateLabel = (value: string, long = false) => new Intl.DateTimeFormat('en-U
 }).format(dayDate(value));
 
 export function ClinicAppointmentWorkspace({
-  active, bookingReview, onConfirm, options = [], selectedSlot, appointment, appointments = [], search,
+  active, bookingReview, onConfirm, session, edit, onAction, stale, operationMessage, options = [], selectedSlot, appointment, appointments = [], search,
   checking = false, pending = false, offerExpired = false, offerTruncated = false, availabilityPending = false, error, onSelectSlot, onRequestDate, verification, sync,
 }: {
+  session?: string; edit?: ClinicSnapshot['edit']; onAction?: VisitAction; stale?: boolean; operationMessage?: string;
   active: boolean; bookingReview?: ClinicSnapshot['bookingReview']; onConfirm?: (id: string) => void; options?: Slot[]; selectedSlot?: Slot; appointment?: Appointment; appointments?: Appointment[];
   search?: SlotSearch; patientName?: string; checking?: boolean; pending?: boolean; offerExpired?: boolean;
   offerTruncated?: boolean; availabilityPending?: boolean; error?: ReactNode;
@@ -37,6 +39,10 @@ export function ClinicAppointmentWorkspace({
   const [editingSelection, setEditingSelection] = useState('');
   const [browsingReceipt, setBrowsingReceipt] = useState('');
   useEffect(() => {
+    if (!search && previousSearch.current !== searchKey) {
+      setBrowsingReceipt('');
+      setEditingSelection('');
+    }
     if (previousSearch.current !== searchKey && search) {
       const day = options.find(slot => slot.date === search.date)?.date ?? options[0]?.date ?? search.date;
       setChosenDay(day); setCalendarAnchor(day); setTimePage(0); setShowTimes(true);
@@ -72,30 +78,72 @@ export function ClinicAppointmentWorkspace({
     else { const next = dayDate(monthStart); next.setUTCMonth(next.getUTCMonth() + direction); setCalendarAnchor(dayKey(next)); }
   };
   const editTime = () => { setEditingSelection(selectionKey); setBrowsingReceipt(receiptKey); setChosenDay(selectedSlot?.date || day); setShowTimes(true); focusHeading(); };
+  const editing = !!(active && edit?.editing && session && onAction);
+  const openEditor = () => onAction?.('edit_visit', { input: {
+    reference: edit?.reference, version: edit?.version, slotId: edit?.slotId, openEditor: true,
+  } });
+  const discard = () => onAction?.('discard_changes', { reviewId: bookingReview?.id, version: edit?.version });
   const showReview = active && bookingReview && !offerExpired && editingSelection !== selectionKey;
-  const showScheduler = !!(showReview || search || appointment || selectedSlot || options.length);
-  const reviewTitle = bookingReview?.kind === 'reschedule' ? 'Review your time change' : 'Review your appointment';
-  const title = showReview ? reviewTitle : showingReceipt ? 'Your appointment' : reviewing ? 'Review your time' : showTimes ? dateLabel(day) : 'Choose a day';
+  const showScheduler = !!(editing || stale || checking || showReview || search || appointment || selectedSlot || options.length);
+  const kind = bookingReview?.kind ?? 'book';
+  const labels = {
+    book: ['Review your appointment', 'Confirm appointment'],
+    reschedule: ['Review your time change', 'Confirm time change'],
+    update: ['Review changes', 'Confirm replacement'],
+    cancel: ['Review cancellation', 'Confirm cancellation'],
+  };
+  let title = showTimes ? dateLabel(day) : 'Choose a day';
+  if (showingReceipt) title = 'Your appointment';
+  if (reviewing) title = 'Review your time';
+  if (showReview) title = labels[kind][0];
+  if (editing) title = edit?.department ? 'Edit appointment' : 'Edit contact';
+  if (stale || checking) title = 'Status unverified';
 
   return <section className="clinic-appointment-workspace" aria-label="Appointment workspace">
-    {verification}
+    {!editing && verification}
+    {active && !showScheduler && edit && onAction && <button type="button" className="clinic-text-action"
+      disabled={pending} onClick={openEditor}>Edit contact</button>}
     {showScheduler && <section className="clinic-scheduler" aria-label="Appointment scheduling">
-      <header className="clinic-scheduler-header"><div><h2 ref={heading} tabIndex={-1}>{title}</h2><p>{search ? `${CLINIC_DEPARTMENTS[search.department]} · ${VISIT_TYPES[search.visitType]}` : '30-minute clinic visit'}</p></div><span className="clinic-time-zone"><Clock3 aria-hidden="true" /> New York</span></header>
-      {showReview && bookingReview ? <div className="clinic-selected-review">
+      <header className="clinic-scheduler-header"><div><h2 ref={heading} tabIndex={-1}>{title}</h2>
+        {!editing && !stale && !checking && <p>{search ? `${CLINIC_DEPARTMENTS[search.department]} · ${VISIT_TYPES[search.visitType]}` : '30-minute clinic visit'}</p>}
+      </div><span className="clinic-time-zone"><Clock3 aria-hidden="true" /> Boston</span></header>
+      {stale || checking ? <div className="clinic-selected-review" role="status">
+        <p>{operationMessage || (checking ? 'Checking the last calendar request. Please wait before trying again.' :
+          'The latest appointment details could not be loaded. Refresh to check before making changes.')}</p>
+        {appointment && <p>Last known time · {formatSlot(appointment)}</p>}
+      </div> : editing && session && edit && onAction ? <ClinicVisitEditor
+        edit={edit} session={session} pending={pending} onAction={onAction} error={error}
+      /> : showReview && bookingReview ? <div className="clinic-selected-review">
         <p>{bookingReview.summary}</p>
+        {kind === 'update' && <p>Cal.com may send a new invitation and a cancellation email. The replacement uses {edit?.maskedEmail}.</p>}
         <Button type="button" disabled={pending || checking || bookingReview.awaitingDecision || !onConfirm}
           onClick={() => onConfirm?.(bookingReview.id)}>
-          {bookingReview.awaitingDecision ? 'Checking your reply…' : bookingReview.kind === 'reschedule' ? 'Confirm time change' : 'Confirm appointment'}
+          {bookingReview.awaitingDecision ? 'Checking your reply…' : labels[kind][1]}
         </Button>
-        <button className="clinic-text-action" type="button" disabled={pending} onClick={editTime}>Change time</button>
+        <div className="clinic-edit-actions">
+          {kind !== 'cancel' && edit && onAction && <button className="clinic-text-action" type="button" disabled={pending} onClick={openEditor}>Edit details</button>}
+          {kind !== 'cancel' && kind !== 'update' && <button className="clinic-text-action" type="button" disabled={pending} onClick={() => {
+            if (!onAction) return editTime();
+            onAction('change_time', { reviewId: bookingReview?.id, version: edit?.version });
+          }}>Change time</button>}
+          {onAction && <button className="clinic-text-action" type="button" disabled={pending} onClick={discard}>
+            {kind === 'book' ? 'Discard' : 'Keep original'}</button>}
+        </div>
       </div> : showingReceipt && appointment ? <>
         <ClinicReceipt key={receiptKey} appointment={appointment} compact />
-        {active ? <button className="clinic-text-action" type="button" onClick={() => { setBrowsingReceipt(receiptKey); setShowTimes(false); }}>Explore another time</button> : null}
+        {active && appointment.status !== 'cancelled' && <div className="clinic-edit-actions">
+          {onAction && edit && <button className="clinic-text-action" type="button" disabled={pending} onClick={openEditor}>Edit details</button>}
+          <button className="clinic-text-action" type="button" disabled={pending} onClick={() => { setBrowsingReceipt(receiptKey); setShowTimes(false); }}>Explore another time</button>
+          {onAction && <button className="clinic-text-action" type="button" disabled={pending}
+            onClick={() => onAction('cancel', { input: { reference: appointment.reference } })}>Cancel visit</button>}
+        </div>}
       </> : reviewing && selectedSlot ? <div className="clinic-selected-review">
         <span className="clinic-status-chip">Selected · not booked</span>
         <h3><time dateTime={selectedSlot.startsAt}>{formatSlot(selectedSlot)}</time></h3>
-        <p>Confirm your visit details with the receptionist to book.</p>
-        <button type="button" className="clinic-text-action" onClick={editTime} disabled={pending}>Change time</button>
+        {active ? <>
+          <p>Confirm your visit details with the receptionist to book.</p>
+          <button type="button" className="clinic-text-action" onClick={editTime} disabled={pending}>Change time</button>
+        </> : <p>This time was not booked. Start a new call to check availability.</p>}
       </div> : !active ? <div className="clinic-scheduler-empty"><CalendarDays aria-hidden="true" /><p>Start a conversation to find a time, by voice or click.</p></div> : showTimes ? <>
         <div className="clinic-scheduler-nav"><button type="button" className="clinic-text-action" onClick={() => { setShowTimes(false); focusHeading(); }}><ChevronLeft aria-hidden="true" /> Dates</button><span>{daily.length ? `${daily.length} openings` : 'Availability'}</span></div>
         {daily.length && !offerExpired ? <>
@@ -111,12 +159,17 @@ export function ClinicAppointmentWorkspace({
         </div>
         <p className="clinic-scheduler-hint">{availabilityPending ? 'Checking openings…' : offerExpired ? 'Openings expired. Choose a day to check again.' : 'Dots show returned openings. Choose a day to check.'}</p>
       </>}
-      {offerTruncated && !reviewing && !showingReceipt ? <p className="clinic-scheduler-hint">Ask for a specific day to see more openings.</p> : null}
+      {active && onAction && !editing && !checking && !stale && !showReview && !showingReceipt && <div className="clinic-edit-actions">
+        {edit && <button className="clinic-text-action" type="button" disabled={pending} onClick={openEditor}>{edit.department ? 'Edit details' : 'Edit contact'}</button>}
+        <button type="button" className="clinic-text-action" disabled={pending} onClick={() => { setBrowsingReceipt(''); discard(); }}>
+          {appointment ? 'Keep original' : 'Discard'}</button>
+      </div>}
+      {offerTruncated && !editing && !stale && !checking && !reviewing && !showingReceipt ? <p className="clinic-scheduler-hint">Ask for a specific day to see more openings.</p> : null}
     </section>}
     {!showScheduler && availabilityPending ? <p role="status">Checking openings…</p> : null}
-    {checking ? <p className="clinic-checking" role="status">Checking the booking result…</p> : null}
-    {error ? <div className="clinic-workspace-error" role="alert">{error}</div> : null}
-    {showUpcoming ? <details className="clinic-secondary-details"><summary>Your upcoming appointments ({appointments.length})</summary><ul>{appointments.map(item => <li key={item.reference}>{formatSlot(item)} · {item.status === 'pending' ? 'Pending' : 'Booked'}</li>)}</ul><p>Tell the receptionist which visit to check or change.</p></details> : null}
+    {!checking && !stale && operationMessage && <p className="clinic-workspace-error" role="alert">{operationMessage}</p>}
+    {!editing && error ? <div className="clinic-workspace-error" role="alert">{error}</div> : null}
+    {showUpcoming && !editing && !stale && !checking ? <details className="clinic-secondary-details"><summary>Your upcoming appointments ({appointments.length})</summary><ul>{appointments.map(item => <li key={item.reference}>{formatSlot(item)} · {item.status === 'pending' ? 'Pending' : 'Booked'}</li>)}</ul><p>Tell the receptionist which visit to check or change.</p></details> : null}
     {sync ? <div className="clinic-workspace-sync">{sync}</div> : null}
   </section>;
 }

@@ -28,6 +28,22 @@ export async function POST(request: NextRequest) {
     const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
     if (!session) return response({ error: 'The session has expired.' }, 401);
     calConfig();
+    if (body.action === 'voice_preferences') {
+      if (body.audience === 'voice' || !Number.isSafeInteger(body.turnId) || body.turnId < 0) {
+        return response({ status: 'invalid_request' }, 400);
+      }
+      const clock = (value: unknown) => typeof value === 'string' && /^(?:09|1[0-6]):[0-5]\d$/.test(value) ? value : undefined;
+      await withClinicState(session, state => {
+        const previous = state.call.preferences;
+        if (!previous || previous.turnId >= body.turnId) return;
+        const visitType = ['general_consultation', 'follow_up'].includes(body.visitType) ? body.visitType : previous.visitType;
+        state.call.preferences = {
+          turnId: body.turnId, visitType, time: clock(body.time), earliest: body.earliest === true,
+          excludedTime: clock(body.excludedTime),
+        };
+      });
+      return response({ status: 'received' });
+    }
     if (body.action === 'booking_reply' || body.action === 'confirm_review' || body.action === 'booking_decision') {
       const result = await recordClinicBookingReply(session, body);
       if (result.appointment || result.status === 'outcome_unknown' || result.status === 'not_confirmed' || result.reviewId) {

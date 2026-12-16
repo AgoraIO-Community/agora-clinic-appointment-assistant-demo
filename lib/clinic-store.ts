@@ -4,6 +4,9 @@ import type { Slot } from './clinic-schedule';
 export interface ClinicState {
   call: {
     identity?: import('./clinic-identity').ClinicIdentityState;
+    replacementIdentity?: import('./clinic-identity').ClinicIdentityState;
+    preferences?: import('./clinic-preferences').VoicePreferences;
+    mutationClaim?: { operationId: string; expiresAt: number };
     contact?: { patientName: string; email: string };
     rtm?: { channel: string; revision: number };
     cal?: import('./clinic-cal').CalCallState;

@@ -15,7 +15,7 @@ const review = { ...agent, text: 'For Sample Caller, I have your initial visit. 
 const answer = { ...user, turn_id: 3, text: 'Yes, book it.', metadata: { final: true } };
 assert.deepEqual(clinicBookingReply(captions([review, answer]), '101'), { turnId: 3, answerAt: 1000, readBack: review.text, reply: answer.text });
 assert.equal(clinicBookingReply(captions([review, { ...answer, metadata: { final: false } }]), '101'), null);
-assert.equal(clinicBookingReply(captions([{ ...review, metadata: { turn_status: TurnStatus.INTERRUPTED } }, answer]), '101')?.readBack, review.text);
+assert.equal(clinicBookingReply(captions([{ ...review, metadata: { turn_status: TurnStatus.INTERRUPTED } }, answer]), '101'), null);
 // The server validates the reviewed facts before accepting the reported answer.
 
 // Send protocol messages through the project's pinned SDK, including its uid=0 remap and TEXT snapshots.
@@ -48,7 +48,7 @@ receiveAgent('Another turn.', 0, TurnStatus.END, 0, 9);
 assert.equal(snapshot().length, 5);
 assert.equal(snapshot()[3].interrupted, true);
 const interrupted = clinicCaptionTurns(normalizeTranscript(controller.chatHistory, '101', '100'), '100', new Set([7]));
-assert.equal(clinicBookingReply(interrupted, '101')?.reply, 'Yes, book it.');
+assert.equal(clinicBookingReply(interrupted, '101'), null);
 assert.equal(snapshot()[0].text, 'I need a visit.');
 controller.cleanup();
 console.log('Clinic TEXT protocol, complete turn history, interruptions and booking review passed.');

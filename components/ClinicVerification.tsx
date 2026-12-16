@@ -10,12 +10,13 @@ type VerificationResult = {
   identity: ClinicVerificationState;
 };
 
-export function ClinicVerification({ session, verification, available, onIdentityChange, onRefresh }: {
+export function ClinicVerification({ session, verification, available, onIdentityChange, onRefresh, replacementEmail }: {
   session: string;
   verification?: ClinicVerificationState;
   available: boolean;
   onIdentityChange: (identity: ClinicVerificationState) => void;
   onRefresh: () => void;
+  replacementEmail?: string;
 }) {
   const [code, setCode] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -36,12 +37,13 @@ export function ClinicVerification({ session, verification, available, onIdentit
       const response = await fetch('/api/clinic/identity', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
-        body: JSON.stringify({ action, ...(action === 'verify' ? { code } : {}) }),
+        body: JSON.stringify({ action, ...(action === 'verify' ? { code } : {}),
+          ...(replacementEmail ? { purpose: 'change_email', newEmail: replacementEmail } : {}) }),
       });
       const result = await response.json() as VerificationResult;
       if (response.ok && result.status === 'verified') {
         setCode('');
-        setMessage('Email verified. Ask the receptionist to find your appointments.');
+        setMessage('');
         onIdentityChange(result.identity);
       } else if (response.ok && result.status === 'verification_sent') {
         setCode('');
@@ -65,10 +67,11 @@ export function ClinicVerification({ session, verification, available, onIdentit
   }
 
   if (verification?.status === 'verified') {
+    if (replacementEmail) return <p className="clinic-verification-status" role="status">New email verified.</p>;
     return <p className="clinic-verification-status" role="status">Email verified for this call. Ask to check, reschedule or cancel your appointment.</p>;
   }
 
-  if (!awaitingCode && !expanded) {
+  if (!awaitingCode && !expanded && !replacementEmail) {
     return <Button type="button" variant="outline" size="sm" onClick={() => setExpanded(true)}>
       Verify an existing appointment
     </Button>;
@@ -76,7 +79,7 @@ export function ClinicVerification({ session, verification, available, onIdentit
 
   return (
     <section className="clinic-verification" aria-label="Verify access to your appointments">
-      <h3>{awaitingCode ? 'Enter your email code' : 'Verify your booking email'}</h3>
+      {!replacementEmail && <h3>{awaitingCode ? 'Enter your email code' : 'Verify your booking email'}</h3>}
       {available ? <>
         {awaitingCode ? <>
           <p>Enter the six-digit code sent to {verification.maskedEmail ?? 'your booking email'}.</p>
@@ -87,13 +90,13 @@ export function ClinicVerification({ session, verification, available, onIdentit
             </label>
             <Button type="submit" size="sm" disabled={busy || !/^\d{6}$/.test(code)}>Verify email</Button>
           </form>
-        </> : <p>Request a code at {verification?.maskedEmail ?? 'your booking email'} to access your appointments.</p>}
+        </> : replacementEmail ? null : <p>Request a code at {verification?.maskedEmail ?? 'your booking email'} to access your appointments.</p>}
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void submit('request')}>
           {awaitingCode ? 'Send a new code' : 'Send verification code'}
         </Button>
       </> : <p>Email verification is not available in this demo configuration. Existing appointments cannot be accessed.</p>}
       {message ? <p role="status">{message}</p> : null}
-      {!awaitingCode ? <button type="button" className="clinic-text-action" onClick={() => setExpanded(false)}>Close</button> : null}
+      {!awaitingCode && !replacementEmail ? <button type="button" className="clinic-text-action" onClick={() => setExpanded(false)}>Close</button> : null}
     </section>
   );
 }

@@ -7,7 +7,22 @@ export type ClinicSnapshot = {
   appointment: Appointment | null;
   shownAt?: number;
   checking: boolean;
-  bookingReview?: { id: string; summary: string; kind?: 'book' | 'reschedule'; awaitingDecision?: boolean } | null;
+  bookingReview?: { id: string; summary: string; kind?: 'book' | 'reschedule' | 'update' | 'cancel'; awaitingDecision?: boolean } | null;
+  edit?: {
+    editing: boolean;
+    version: number;
+    patientName: string;
+    maskedEmail: string;
+    reference?: string;
+    slotId?: string;
+    date?: string;
+    time?: string;
+    department?: Appointment['department'];
+    visitType?: Appointment['visitType'];
+    reasonForVisit?: string;
+  };
+  operationMessage?: string;
+  contactName?: string;
   frontDesk: boolean;
   options?: Slot[];
   selectedSlot?: Slot | null;

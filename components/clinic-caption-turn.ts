@@ -36,6 +36,6 @@ export function clinicBookingReply(turns: CaptionTurn[], localUID: string) {
   const index = turns.findLastIndex(item => item.uid === localUID);
   const answer = turns[index];
   const review = turns[index - 1];
-  if (!answer?.final || answer.interrupted || review?.role !== 'agent') return null;
+  if (!answer?.final || answer.interrupted || review?.role !== 'agent' || !review.final || review.interrupted) return null;
   return { turnId: answer.turnId, answerAt: answer.createdAt, readBack: review.text, reply: answer.text };
 }

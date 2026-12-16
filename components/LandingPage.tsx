@@ -15,6 +15,7 @@ import { type ConversationPanelProps } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
 import { ClinicCaptions } from './ClinicCaptions';
 import { ClinicAppointmentWorkspace } from './ClinicAppointmentWorkspace';
+import type { VisitAction } from './ClinicVisitEditor';
 import { containsWebAddress } from '@/lib/clinic-intake';
 import { clinicRequest } from '@/lib/clinic-client';
 import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
@@ -96,6 +97,7 @@ export default function LandingPage() {
   const [clinicConfig, setClinicConfig] = useState<ClinicConfig>();
   const [clinicConfigError, setClinicConfigError] = useState(false);
   const [contact, setContact] = useState<ClinicContact>({ patientName: '', email: '' });
+  const verifiedContact = useRef<{ email: string; expiresAt: number } | undefined>(undefined);
   const [contactError, setContactError] = useState('');
   const [options, setOptions] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot>();
@@ -116,10 +118,11 @@ export default function LandingPage() {
   const [verification, setVerification] = useState<ClinicVerificationState>();
   const [receiptError, setReceiptError] = useState(false);
   const [refreshingReceipt, setRefreshingReceipt] = useState(false);
-  const [receiptRequest, setReceiptRequest] = useState(0);
+  const [edit, setEdit] = useState<ClinicSnapshot['edit']>();
+  const [operationMessage, setOperationMessage] = useState<string>();
   const [rtmUpdates, setRtmUpdates] = useState(false);
-  const refreshReceipt = useCallback(() => setReceiptRequest(value => value + 1), []);
   const snapshotSync = useRef<ReturnType<typeof createClinicSnapshotSync> | null>(null);
+  const refreshReceipt = useCallback(() => snapshotSync.current?.refresh(), []);
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -186,10 +189,20 @@ export default function LandingPage() {
         setAvailabilityPending(!!result.availabilityPending);
         setCheckingBooking(result.checking);
         setBookingReview(result.bookingReview);
+        setEdit(result.edit);
+        setOperationMessage(result.operationMessage);
         setShowFrontDesk(result.frontDesk);
         setOptions(result.options ?? []);
         setAppointments(result.appointments ?? []);
         setVerification(result.verification);
+        // Keep the proposed address local until its separate grant becomes the call's active grant.
+        const candidate = verifiedContact.current;
+        const email = candidate && result.verification?.status === 'verified' &&
+          candidate.expiresAt === result.verification.expiresAt ? candidate.email : undefined;
+        if (email) verifiedContact.current = undefined;
+        if (result.contactName) setContact(previous => ({
+          patientName: result.contactName ?? previous.patientName, email: email ?? previous.email,
+        }));
       },
       onError: setReceiptError,
       onLoading: setRefreshingReceipt,
@@ -205,7 +218,7 @@ export default function LandingPage() {
       window.removeEventListener('focus', sync.refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [showConversation, clinicSession, rtmClient, agoraData?.channel, receiptRequest]);
+  }, [showConversation, clinicSession, rtmClient, agoraData?.channel]);
 
   // Without server push, a voice response is an opportunity to read the committed tool result.
   useEffect(() => {
@@ -233,9 +246,12 @@ export default function LandingPage() {
     }
     setContactError('');
     setClinicSession(undefined);
+    verifiedContact.current = undefined;
     setAppointment(undefined);
     setCheckingBooking(false);
     setBookingReview(null);
+    setEdit(undefined);
+    setOperationMessage(undefined);
     setShowFrontDesk(false);
     setSelectedSlot(undefined);
     setSearch(undefined);
@@ -477,16 +493,48 @@ export default function LandingPage() {
     finally { if (activeClinicSession.current === expectedSession) setChoicePending(false); }
   };
 
+  const manageVisit: VisitAction = async (action, fields = {}, candidate) => {
+    if (!clinicSession || !showConversation || choicePending) return;
+    const session = clinicSession;
+    setChoicePending(true);
+    setChoiceError('');
+    setRetryIntent(undefined);
+    try {
+      if (candidate) verifiedContact.current = candidate;
+      const result = await clinicRequest<{ status: string; message?: string }>({ action, ...fields }, session);
+      if (activeClinicSession.current !== session) return;
+      if (result.status === 'confirmation_required') {
+        void sendClinicIntent('Please use show_clinic_review to read my latest proposed changes. I have not confirmed yet.', session).catch(() => {
+          if (activeClinicSession.current === session) setChoiceError('Review the changes on screen. The receptionist could not be reached.');
+        });
+      } else if (result.status === 'discarded') {
+        verifiedContact.current = undefined;
+        void sendClinicIntent('I discarded the proposal on screen. Please stop this task and keep any saved visit.', session).catch(() => {});
+      } else if (result.status === 'contact_updated') {
+        void sendClinicIntent('I updated my contact on screen. Use my current on-screen details.', session).catch(() => {});
+      } else if (result.status === 'intake_updated') {
+        void sendClinicIntent('I changed the visit details on screen. I still need to choose a time.', session).catch(() => {});
+      } else if (!['available', 'editing', 'editing_closed', 'booked', 'updated', 'already_booked', 'cancelled', 'rescheduled', 'awaiting_confirmation'].includes(result.status)) {
+        setChoiceError(result.message || (result.status === 'verification_required' ? 'Verify your booking email first.' :
+          result.status === 'outcome_unknown' ? 'The result is still unknown. Check again or contact the front desk.' : 'Check the visit details and try again.'));
+      }
+    } catch {
+      if (activeClinicSession.current === session) setChoiceError('Could not check the current visit. Refresh before trying again.');
+    } finally {
+      if (activeClinicSession.current === session) { setChoicePending(false); refreshReceipt(); }
+    }
+  };
+
   const confirmAppointment = async (reviewId: string) => {
     if (!clinicSession || choicePending || !showConversation) return;
     const session = clinicSession;
     setChoicePending(true);
     setChoiceError('');
     try {
-      const result = await clinicRequest<{ status: string }>({ action: 'confirm_review', reviewId }, session);
+      const result = await clinicRequest<{ status: string; message?: string }>({ action: 'confirm_review', reviewId }, session);
       if (activeClinicSession.current !== session) return;
-      if (!['booked', 'already_booked', 'awaiting_confirmation', 'rescheduled'].includes(result.status)) {
-        setChoiceError(result.status === 'outcome_unknown' ? 'Checking the original request. Refresh to check its status.' : 'The booking was not confirmed. Check the current appointment details.');
+      if (!['booked', 'already_booked', 'awaiting_confirmation', 'rescheduled', 'updated', 'cancelled'].includes(result.status)) {
+        setChoiceError(result.status === 'outcome_unknown' ? '' : result.message || 'The request was not confirmed. Check the current visit details.');
       } else {
         void sendClinicIntent('I confirmed the reviewed details on screen. Check the current appointment and tell me its status.', session).catch(() => {});
       }
@@ -501,6 +549,8 @@ export default function LandingPage() {
     afterMessageId: '',
     content: <>
       <ClinicAppointmentWorkspace active={showConversation && !!clinicSession} options={options} selectedSlot={selectedSlot}
+        session={clinicSession} edit={edit} stale={receiptError} operationMessage={operationMessage}
+        onAction={showConversation ? manageVisit : undefined}
         appointment={appointment} appointments={verification?.status === 'verified' ? appointments : []} search={search} offerExpired={offerExpired} offerTruncated={offerTruncated} availabilityPending={availabilityPending}
         patientName={contact.patientName} checking={checkingBooking} pending={choicePending || availabilityPending}
         bookingReview={bookingReview} onConfirm={confirmAppointment} onSelectSlot={slot => void selectOpening(slot)} onRequestDate={date => void sendIntent(`Please check appointment openings on ${date}.`)}
@@ -513,8 +563,7 @@ export default function LandingPage() {
           }} /> : undefined}
         sync={showConversation && clinicSession ? <>
           <div className="clinic-sync"><span>{rtmUpdates ? 'Appointment view' : 'Manual refresh available'}</span>
-          <Button size="sm" variant="ghost" disabled={refreshingReceipt} onClick={refreshReceipt}>{refreshingReceipt ? 'Refreshing…' : 'Refresh'}</Button></div>
-          {receiptError ? <p role="alert">Could not refresh the appointment view. It may be out of date. Please try again.</p> : null}
+          <Button size="sm" variant="ghost" disabled={refreshingReceipt || choicePending} onClick={() => checkingBooking ? void manageVisit('booking_status') : refreshReceipt()}>{refreshingReceipt ? 'Refreshing…' : checkingBooking ? 'Check result' : 'Refresh'}</Button></div>
         </> : undefined} />
       {showFrontDesk ? <section className="clinic-card" aria-label="Clinic front desk"><h3>Clinic front desk</h3><p>{CLINIC_FRONT_DESK.phone} (sample number)</p><p>{CLINIC_FRONT_DESK.hours}</p></section> : null}
     </>,

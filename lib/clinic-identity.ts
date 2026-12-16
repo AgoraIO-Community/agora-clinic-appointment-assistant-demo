@@ -50,7 +50,7 @@ function digest(value: string) {
   return createHmac('sha256', secret).update('clinic-identity:' + value).digest('hex');
 }
 
-function maskedEmail(email: string) {
+export function maskedEmail(email: string) {
   const [local, domain] = email.split('@');
   return `${local.slice(0, 1)}***@${domain}`;
 }
@@ -76,6 +76,7 @@ export async function setClinicIdentityContact(session: string, contact: ClinicC
     if (state.call.contact?.email !== normalized.email) {
       // Changing identity must never retain the previous caller's selection/grant.
       delete state.call.identity;
+      delete state.call.replacementIdentity;
       delete state.call.slotChoice;
       state.call.availabilityRequest = (state.call.availabilityRequest ?? 0) + 1;
       delete state.call.cal;
@@ -94,10 +95,6 @@ export function getVerifiedClinicEmail(session: string, now = Date.now()) {
     const email = state.call.contact?.email;
     return configured() && email && grant?.email === normalizeClinicEmail(email) && grant.expiresAt > now ? grant.email : null;
   });
-}
-
-async function result(session: string, status: ClinicIdentityResult['status'], now: number, retryAfterSeconds?: number): Promise<ClinicIdentityResult> {
-  return { status, identity: await getClinicVerificationSummary(session, now), ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
 }
 
 async function emailRate(email: string, kind: 'sends' | 'attempts', now: number) {
@@ -137,16 +134,27 @@ async function calVerification(action: 'send-code' | 'verify-code', body: Record
   return payload.status === 'success' ? payload.data ?? null : null;
 }
 
-export async function handleClinicIdentityAction(session: string, action: 'request' | 'verify', code?: string, now = Date.now()): Promise<ClinicIdentityResult> {
-  if (!configured()) return result(session, 'unavailable', now);
+export async function handleClinicIdentityAction(
+  session: string, action: 'request' | 'verify', code?: string, now = Date.now(), replacementEmail?: string,
+): Promise<ClinicIdentityResult> {
   const contact = await withClinicState(session, state => state.call.contact);
-  if (!validClinicContact(contact)) return result(session, 'contact_required', now);
-  const email = normalizeClinicEmail(contact.email);
+  if (!configured()) return { status: 'unavailable', identity: { status: 'unavailable' } };
+  if (!validClinicContact(contact)) return { status: 'contact_required', identity: { status: 'unverified' } };
+  const email = normalizeClinicEmail(replacementEmail ?? contact.email);
+  // A proposed address never authorizes access to the original address's appointments.
+  const identityKey = replacementEmail === undefined ? 'identity' : 'replacementIdentity';
+  if (!validClinicContact({ ...contact, email }) || (replacementEmail !== undefined && email === contact.email)) {
+    return { status: 'contact_required', identity: { status: 'unverified' } };
+  }
+  const respond = async (status: ClinicIdentityResult['status'], retryAfterSeconds?: number) => ({
+    status, retryAfterSeconds,
+    identity: await withClinicState(session, state => summary({ ...contact, email }, state.call[identityKey], now)),
+  });
 
   if (action === 'request') {
     const request = await withClinicState(session, state => {
-      if (state.call.contact?.email !== email) return { status: 'changed' } as const;
-      const identity = state.call.identity ??= {};
+      if (state.call.contact?.email !== contact.email) return { status: 'changed' } as const;
+      const identity = state.call[identityKey] ??= {};
       if (identity.grant?.email === email && identity.grant.expiresAt > now) return { status: 'verified' } as const;
       const previous = identity.challenge;
       if (previous && now - previous.requestedAt < RESEND_MS) {
@@ -157,33 +165,33 @@ export async function handleClinicIdentityAction(session: string, action: 'reque
       delete identity.grant;
       return { status: 'send', id } as const;
     });
-    if (request.status === 'verified') return result(session, 'verified', now);
-    if (request.status === 'wait') return result(session, 'rate_limited', now, request.seconds);
-    if (request.status !== 'send') return result(session, 'contact_required', now);
+    if (request.status === 'verified') return respond('verified');
+    if (request.status === 'wait') return respond('rate_limited', request.seconds);
+    if (request.status !== 'send') return respond('contact_required');
     const wait = await emailRate(email, 'sends', now);
-    if (wait) return result(session, 'rate_limited', now, wait);
+    if (wait) return respond('rate_limited', wait);
     let sent = false;
     try {
       sent = (await calVerification('send-code', { email, eventTypeId: Number(process.env.CAL_EVENT_TYPE_ID), language: 'en', isVerifyingEmail: true }))?.sent === true;
     } catch { /* Never include provider errors, contact details or codes in logs. */ }
     const ready = await withClinicState(session, state => {
-      const challenge = state.call.identity?.challenge;
-      if (state.call.contact?.email !== email || challenge?.id !== request.id) return false;
+      const challenge = state.call[identityKey]?.challenge;
+      if (state.call.contact?.email !== contact.email || challenge?.id !== request.id) return false;
       challenge.ready = sent;
       return sent;
     });
-    return result(session, ready ? 'verification_sent' : 'unavailable', now);
+    return respond(ready ? 'verification_sent' : 'unavailable');
   }
 
-  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return result(session, 'invalid_code', now);
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return respond('invalid_code');
   const challenge = await withClinicState(session, state => {
-    const current = state.call.identity?.challenge;
-    if (state.call.contact?.email !== email || !current?.ready || current.email !== email || current.expiresAt <= now || current.attempts >= MAX_ATTEMPTS || current.verifying) return null;
+    const current = state.call[identityKey]?.challenge;
+    if (state.call.contact?.email !== contact.email || !current?.ready || current.email !== email || current.expiresAt <= now || current.attempts >= MAX_ATTEMPTS || current.verifying) return null;
     current.attempts += 1;
     current.verifying = true;
     return { ...current };
   });
-  if (!challenge) return result(session, 'invalid_code', now);
+  if (!challenge) return respond('invalid_code');
   const wait = await emailRate(email, 'attempts', now);
   let verified = false;
   let reused = false;
@@ -198,14 +206,14 @@ export async function handleClinicIdentityAction(session: string, action: 'reque
     reused = !verified;
   }
   const granted = await withClinicState(session, state => {
-    const identity = state.call.identity;
+    const identity = state.call[identityKey];
     const current = identity?.challenge;
-    if (!identity || current?.id !== challenge.id || state.call.contact?.email !== email || current.expiresAt <= Date.now()) return false;
+    if (!identity || current?.id !== challenge.id || state.call.contact?.email !== contact.email || current.expiresAt <= Date.now()) return false;
     current.verifying = false;
     if (!verified) return false;
     identity.grant = { email, expiresAt: now + GRANT_MS };
     delete identity.challenge;
     return true;
   });
-  return result(session, granted ? 'verified' : wait ? 'rate_limited' : reused ? 'code_already_used' : unavailable ? 'unavailable' : 'invalid_code', now, wait || (reused ? 900 : undefined));
+  return respond(granted ? 'verified' : wait ? 'rate_limited' : reused ? 'code_already_used' : unavailable ? 'unavailable' : 'invalid_code', wait || (reused ? 900 : undefined));
 }

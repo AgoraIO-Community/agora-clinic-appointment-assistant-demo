@@ -99,7 +99,11 @@ async function checkMoves() {
   assert.equal(options.matches, false);
   assert.deepEqual(options.options.map((s: { time: string }) => s.time), ['11:00']);
   assert.match(options.options[0].spokenDateTime, /Mon.*11:00 AM EST/);
-  const move = (reference: string, slotId = details.slotId) => call('reschedule', { input: { reference, slotId, confirmed: true } });
+  const move = async (reference: string, slotId = details.slotId) => {
+    const proposal = await call('reschedule', { input: { reference, slotId } });
+    if (proposal.status !== 'confirmation_required') return proposal;
+    return call('confirm_review', { reviewId: proposal.reviewId });
+  };
   assert.equal((await move(other)).status, 'not_found');
   assert.equal((await move(ref, 'cal:2026-12-14T23:00:00.000Z')).status, 'search_again');
   slots = [];
@@ -123,7 +127,8 @@ async function checkMoves() {
   assert.equal(calendar.get('fri')?.start, replacement);
   assert.deepEqual(calendar.get('thu'), thursday);
   assert.equal(moves, 1); assert.equal(creates, 0);
-  await call('cancel', { input: { reference: ref, confirmed: true } });
+  const cancellation = await call('cancel', { input: { reference: ref } });
+  await call('confirm_review', { reviewId: cancellation.reviewId });
   const cancelled = await call('receipt');
   assert.equal(cancelled.appointment.status, 'cancelled');
   assert.deepEqual(cancelled.appointments.map((item: { reference: string }) => item.reference), [other]);
@@ -335,13 +340,18 @@ async function checkPatientLifecycle() {
     assert.notEqual(pending.reviewId, review.reviewId);
     assert.equal(pending.originalReference, reference);
     assert.equal((await returning.call('receipt')).bookingReview.kind, 'reschedule');
+    if (round !== 2) await returning.call('booking_reply', {
+      reviewId: pending.reviewId, readBack: pending.readBack, turnId: 4, answerAt: Date.now(), submit: true,
+      reply: 'I confirm the reschedule of the existing visit to Tuesday at eleven.',
+    });
     const approved = round === 2 ? await returning.call('confirm_review', { reviewId: pending.reviewId })
       : await answer(pending.reviewId, 'confirm');
     assert.equal(approved.status, 'rescheduled');
     assert.equal((await answer(pending.reviewId, 'confirm')).status, 'rescheduled');
     assert.equal((await returning.call('receipt')).appointment.startsAt, newTime);
-    assert.equal((await returning.call('cancel', { input: { reference, confirmed: false } })).status, 'confirmation_required');
-    assert.equal((await returning.call('cancel', { input: { reference, confirmed: true } })).status, 'cancelled');
+    const cancellation = await returning.call('cancel', { input: { reference, confirmed: true } });
+    assert.equal(cancellation.status, 'confirmation_required');
+    assert.equal((await returning.call('confirm_review', { reviewId: cancellation.reviewId })).status, 'cancelled');
     const final = await returning.call('receipt');
     assert.equal(final.appointment.reference, reference);
     assert.equal(final.appointment.status, 'cancelled');
@@ -433,7 +443,8 @@ async function checkEmptyReschedule() {
   assert.equal((await call('prepare_reschedule', request)).status, 'clarification_required');
   assert.equal((await call('confirm_review', { reviewId: tentative.reviewId })).status, 'review_required');
   assert.equal((await call('search', morning)).status, 'available');
-  assert.equal((await call('prepare_reschedule', request)).status, 'verification_required');
+  assert.equal((await call('prepare_reschedule', request)).status, 'clarification_required');
+  assert.equal((await call('find_my_appointments', { purpose: 'reschedule' })).status, 'verification_required');
   assert.equal((await call('reset_intake')).status, 'continue_existing_appointment');
   await withClinicState(id, state => { state.call.identity = { grant: { email, expiresAt: Date.now() + 60000 } }; });
   const lookup = await call('find_my_appointments', { ...voice, input: { purpose: 'reschedule', original } });
@@ -441,7 +452,8 @@ async function checkEmptyReschedule() {
   assert.equal((await call('search', { ...voice, ...search })).status, 'available');
   assert.equal((await call('search', { ...morning, period: 'any' })).status, 'available');
   assert.equal((await call('search', morning)).status, 'available');
-  assert.equal((await call('prepare_reschedule', request)).status, 'not_found');
+  assert.equal((await call('prepare_reschedule', request)).status, 'clarification_required');
+  assert.equal((await call('find_my_appointments', { purpose: 'reschedule' })).status, 'not_found');
   assert.equal((await call('reset_intake')).status, 'ready');
   const retry = await call('search', morning);
   const chosen = await call('select_slot', { slotId: retry.options[2].id });

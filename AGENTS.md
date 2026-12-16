@@ -125,6 +125,8 @@ The application remains private. In the upstream Community repository, `pnpm run
 
 ## Clinic workspace override
 
+Treat saved detail edits as explicitly reviewed replacements. Check the current visit, availability and the replacement's ownership, status, time and intake before cancelling the original. Use native rescheduling for time-only changes. Keep the new mailbox grant separate until the switch succeeds. Never repeat an uncertain calendar write. Cover the signed edit, decline, cancellation and recovery paths in local regression checks.
+
 For multiple starts, narrow the search to the caller’s exact choice before voice selection or use a signed screen selection. Only report a successful booking with the matching calendar receipt. Allow a new search after a verified empty lookup while preserving unresolved writes and ambiguous original appointments.
 
 Use the appointment workspace with a scrollable transcript, including after the call ends. Keep completed and interrupted turns available in the main view and Inspector. This presentation rule overrides generic transcript-panel wording above. Verify desktop/mobile text growth, hidden arrivals, session end, interruptions, deliberate scrollback, Scroll to end and reachability of all controls. TEXT-mode helper status alone is not partial/final truth: use metadata.final / metadata.turn_status and uid + turn_id + stream_id identity.

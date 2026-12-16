@@ -1359,3 +1359,74 @@ html.agent-ui-root .demo-voice-dock-call button:hover:not(:disabled) { border-co
   .clinic-entry-layout .clinic-contact { padding: 10px 12px; }
   .clinic-contact p, .clinic-contact p.demo-note { line-height: 1.35; }
 }
+
+/* Appointment corrections use the same panel as selection and confirmation. */
+.clinic-edit { display: grid; gap: 14px; }
+.clinic-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.clinic-edit-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.clinic-edit-fields label:has(input[type="email"]),
+.clinic-edit-fields label:first-child,
+.clinic-edit-email,
+.clinic-edit-fields label:last-child { grid-column: 1 / -1; }
+.clinic-edit-fields :is(input, select, textarea) {
+  color-scheme: dark;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #515b68;
+  border-radius: 8px;
+  background: #101216;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+}
+.clinic-edit-fields textarea { resize: vertical; }
+.clinic-edit-fields :is(input, select, textarea):focus-visible { outline: 2px solid var(--clinic-link); }
+.clinic-edit-email, .clinic-edit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.clinic-edit-email { justify-content: space-between; color: var(--muted-foreground); }
+.clinic-edit .clinic-verification { padding: 0; border: 0; background: transparent; }
+.clinic-edit .clinic-scheduler-hint { margin: 0; }
+.clinic-scheduler > .clinic-edit-actions { margin-top: 12px; }
+.clinic-selected-review p { overflow-wrap: anywhere; }
+.clinic-workspace-error { overflow-wrap: anywhere; }
+.clinic-edit .clinic-edit-actions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 10px;
+  background: var(--card);
+  border-top: 1px solid var(--clinic-line);
+}
+@media (max-width: 900px) {
+  html.agent-ui-root .clinic-workspace-shell:has(.clinic-voice-session):has(.clinic-edit) {
+    height: auto;
+    .clinic-workspace-host { flex-shrink: 0; overflow: visible; }
+    .demo-signal-canvas { height: 48px; }
+    .clinic-edit .clinic-edit-actions { position: static; padding-bottom: 0; }
+    .demo-voice-dock { position: static; }
+  }
+}
+@media (max-width: 480px) {
+  .clinic-edit-fields { gap: 10px 8px; }
+  .clinic-edit-fields :is(input, select, textarea) { padding-inline: 6px; font-size: 16px; }
+}

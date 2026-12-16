@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { calClinicAction } from '../lib/clinic-cal';
+import { calClinicAction, recordClinicBookingReply } from '../lib/clinic-cal';
 import { withClinicState } from '../lib/clinic-store';
 import { setClinicIdentityContact } from '../lib/clinic-identity';
 import { clinicBookingNotes } from '../lib/clinic-intake';
@@ -51,7 +51,10 @@ async function main() {
   });
   const pendingLookup = calClinicAction(session, { action: 'find_my_appointments' });
   while (!listing) await setImmediate();
-  assert.equal((await calClinicAction(session, { action: 'cancel', input: { reference: 'A', confirmed: true } })).status, 'outcome_unknown');
+  const cancel = await calClinicAction(session, { action: 'cancel', input: { reference: 'A', confirmed: true } });
+  assert.equal(cancel.status, 'confirmation_required');
+  assert.equal(first.status, 'accepted');
+  assert.equal((await recordClinicBookingReply(session, { action: 'confirm_review', reviewId: cancel.reviewId })).status, 'outcome_unknown');
   release();
   assert.equal((await pendingLookup).status, 'outcome_unknown', 'In-flight lookup must not change the selection of a claimed operation');
   assert.equal(await withClinicState(session, state => state.call.cal?.selected), 'A');

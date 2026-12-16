@@ -84,6 +84,12 @@ async function call(token: string, body: Record<string, unknown>) {
   assert.equal(response.status, 200);
   return response.json();
 }
+async function confirmedChange(token: string, body: Record<string, unknown>) {
+  const proposal = await call(token, body);
+  if (proposal.status !== 'confirmation_required') return proposal;
+  assert.ok(proposal.reviewId && proposal.readBack);
+  return call(token, { action: 'confirm_review', reviewId: proposal.reviewId });
+}
 let replyTurn = 0;
 async function approve(token: string, booking: Record<string, unknown>) {
   const review = await call(token, { ...booking, confirmed: false });
@@ -162,9 +168,9 @@ try {
   assert.equal(refreshed.selectedSlot?.id, replacement.id);
   const beforeMove = requests.length;
   failNextBookingRead = true;
-  assert.equal((await call(alice.token, move)).status, 'provider_unavailable');
+  assert.equal((await confirmedChange(alice.token, move)).status, 'provider_unavailable');
   assert.deepEqual(requests.slice(beforeMove).map(r => r.method), ['GET']);
-  const moved = await call(alice.token, move);
+  const moved = await confirmedChange(alice.token, move);
   assert.equal(requests.slice(beforeMove).filter(r => r.method === 'POST').length, 1);
   assert.equal(moved.status, 'rescheduled');
   assert.equal(moved.appointment.id, replacement.id);
@@ -172,12 +178,12 @@ try {
   const cancel = { action: 'cancel', input: { reference: first.appointment.reference, confirmed: true } };
   const beforeCancel = requests.length;
   failNextBookingRead = true;
-  assert.equal((await call(alice.token, cancel)).status, 'provider_unavailable');
+  assert.equal((await confirmedChange(alice.token, cancel)).status, 'provider_unavailable');
   assert.deepEqual(requests.slice(beforeCancel).map(r => r.method), ['GET']);
-  assert.equal((await call(alice.token, cancel)).status, 'cancelled');
+  assert.equal((await confirmedChange(alice.token, cancel)).status, 'cancelled');
   assert.equal(requests.slice(beforeCancel).filter(r => r.method === 'POST').length, 1);
   const afterCancel = requests.length;
-  assert.equal((await call(alice.token, cancel)).status, 'cancelled');
+  assert.equal((await confirmedChange(alice.token, cancel)).status, 'cancelled');
   assert.equal(requests.length, afterCancel);
   assert.equal((await call(alice.token, { action: 'receipt' })).appointment.status, 'cancelled');
   const uncertain = await session();
@@ -196,7 +202,7 @@ try {
   assert.equal(recovered.status, 'booked');
   timeoutReschedule = true;
   const next = (await call(uncertain.token, search)).options[2];
-  assert.equal((await call(uncertain.token, { action: 'reschedule', input: { reference: recovered.appointment.reference, slotId: next.id, confirmed: true } })).status, 'outcome_unknown');
+  assert.equal((await confirmedChange(uncertain.token, { action: 'reschedule', input: { reference: recovered.appointment.reference, slotId: next.id, confirmed: true } })).status, 'outcome_unknown');
   assert.equal((await call(uncertain.token, { action: 'booking_status', slotId: next.id })).status, 'rescheduled');
   timeoutReschedule = false;
   const omitted = await session();
@@ -231,12 +237,12 @@ try {
     const movedSlot = (await call(moving.token, search)).options[1];
     changedRescheduleNotes = behavior;
     const mutation = { action: 'reschedule', input: { reference: initial.appointment.reference, slotId: movedSlot.id, confirmed: true } };
-    assert.equal((await call(moving.token, mutation)).status, 'outcome_unknown');
+    assert.equal((await confirmedChange(moving.token, mutation)).status, 'outcome_unknown');
     assert.equal((await call(moving.token, { action: 'booking_status', slotId: movedSlot.id })).status, 'outcome_unknown');
     await call(moving.token, { action: 'current_appointment' });
     assert.equal((await call(moving.token, { action: 'booking_status', slotId: movedSlot.id })).status, 'outcome_unknown', 'Refreshing a selected appointment cannot erase the confirmed purpose used for reconciliation');
     const writes = requests.filter(r => r.method === 'POST').length;
-    assert.equal((await call(moving.token, mutation)).status, 'outcome_unknown');
+    assert.equal((await confirmedChange(moving.token, mutation)).status, 'outcome_unknown');
     assert.equal(requests.filter(r => r.method === 'POST').length, writes, 'Missing purpose after reschedule cannot cause another POST');
     changedRescheduleNotes = undefined;
   }

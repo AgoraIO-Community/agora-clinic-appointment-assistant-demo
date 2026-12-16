@@ -16,6 +16,8 @@ After booking, review the server-confirmed appointment card. Enter a sample name
 
 The agent can collect a brief optional reason for the visit and read it back before confirmation. The receipt shows that caller-supplied reason. Cal.com receives the visit type and reason as readable booking notes, while structured metadata preserves the intake labels. A short fictional example such as “Routine follow-up to discuss the previous visit” is sufficient; no detailed medical history or transcript is needed.
 
+Try “Keep the same time, make it a follow-up and remove my note.” Use **Edit details** for name changes and private verification of a new email. Review all changes together or choose **Keep original**. Date and time changes alone use native rescheduling. Other edits of an accepted demo visit require a new invitation followed by cancellation of the original after the replacement is verified. This can send two emails. Use **Check result** for an uncertain operation.
+
 ## 3. Architecture & Tech Stack
 
 The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js issues credentials, starts and stops the Agent, and executes Cal.com appointment operations. The default deployed recipe uses one long-lived Node process with in-memory sessions, operation state and verification limits. Redis is optional for this topology; set REDIS_URL before adding API instances or running the API on Vercel. The agent receives structured server tool results. Committed changes send RTM notifications; the UI reads an authenticated snapshot and recovers with refresh/reconnect, without periodic polling.

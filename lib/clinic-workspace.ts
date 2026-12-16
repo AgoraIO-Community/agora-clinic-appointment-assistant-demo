@@ -6,8 +6,8 @@ function offerFor(state: ClinicState) {
   return state.call.cal?.offer;
 }
 
-export function clinicWorkspaceSnapshot(state: ClinicState) {
-  const offer = offerFor(state);
+export function clinicWorkspaceSnapshot(state: ClinicState, hideOffer = false) {
+  const offer = hideOffer ? undefined : offerFor(state);
   const active = offer && offer.expires > Date.now();
   const options = active ? offer.options.filter(slot => fitsClinicHours(slot) && Date.parse(slot.startsAt) > Date.now()) : [];
   const selectedSlot = options.find(slot => slot.id === state.call.slotChoice?.id);
@@ -48,6 +48,7 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
       return { status: 'clarification_required', message: 'Several openings match. Ask which start time the caller wants. If already stated, use search_clinic_schedule with the exact date and preferredTime before selecting. They can also click an opening.' };
     }
     const cal = state.call.cal!;
+    if (cal.editing) return { status: 'editing', message: 'Finish editing on screen or discard these changes first.' };
     const stored = cal.selected ? cal.appointments[cal.selected] : undefined;
     const existing = stored?.appointment;
     const grant = state.call.identity?.grant;
@@ -56,12 +57,13 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
     if (slotId !== undefined) state.call.slotChoice = selectedSlot;
     let review;
     if (newBooking && state.call.contact) {
-      const reason = offer.review?.reasonForVisit;
+      const reason = offer.reasonForVisit ?? offer.review?.reasonForVisit;
       // A deliberate reselection can recover a missing decision. Reading the slot cannot.
       if (slotId !== undefined && offer.review?.heardReply !== undefined) delete offer.review;
       review = prepareBookingReview(offer, selectedSlot, state.call.contact.patientName, reason);
     }
     if (existing && existing.status !== 'cancelled' && offer.previousReference === existing.reference && existing.id !== selectedSlot.id) {
+      cal.changingAppointment = true;
       review = prepareMoveReview(offer, existing, selectedSlot);
     }
     return {

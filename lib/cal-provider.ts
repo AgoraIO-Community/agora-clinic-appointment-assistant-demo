@@ -1,3 +1,6 @@
+import { clinicBookingNotes, normalizeVisitReason } from './clinic-intake';
+import { CLINIC_TIME_ZONE, type Appointment, type ClinicDepartment, type VisitType } from './clinic-schedule';
+
 /** Server-only Cal.com boundary. Never return these provider payloads to a caller. */
 export class CalError extends Error {
   constructor(public readonly status: number, public readonly uncertain = false) {
@@ -74,4 +77,30 @@ export async function listOwnCalBookings(email: string) {
     if (!complete) throw new CalError(503);
   }
   return [...matches.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function savedReason(booking: CalBooking, department: ClinicDepartment, visitType: VisitType) {
+  const reason = normalizeVisitReason(booking.metadata?.clinicReasonForVisit);
+  return reason && booking.bookingNotes === clinicBookingNotes(department, visitType, reason) ? reason : undefined;
+}
+export function savedDetailsMatch(booking: CalBooking, details: Pick<Appointment, 'department' | 'visitType' | 'reasonForVisit'>) {
+  return booking.metadata?.clinicDepartment === details.department && booking.metadata?.clinicVisitType === details.visitType
+    && normalizeVisitReason(booking.metadata?.clinicReasonForVisit) === details.reasonForVisit
+    && booking.bookingNotes === clinicBookingNotes(details.department, details.visitType, details.reasonForVisit);
+}
+
+export function createCalVisit(
+  requestId: string, start: string, contact: { patientName: string; email: string },
+  details: Pick<Appointment, 'department' | 'visitType' | 'reasonForVisit'>,
+  replacingSameSlot = false,
+) {
+  const { department, visitType, reasonForVisit } = details;
+  return calRequest('bookings', { method: 'POST', body: {
+    eventTypeId: calConfig().eventTypeId, start,
+    attendee: { name: contact.patientName, email: contact.email, timeZone: CLINIC_TIME_ZONE, language: 'en' },
+    bookingFieldsResponses: { notes: clinicBookingNotes(department, visitType, reasonForVisit) },
+    metadata: { clinicRequestId: requestId, clinicDepartment: department, clinicVisitType: visitType,
+      ...(reasonForVisit ? { clinicReasonForVisit: reasonForVisit } : {}) },
+    ...(replacingSameSlot ? { allowConflicts: true } : {}),
+  } });
 }

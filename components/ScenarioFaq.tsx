@@ -35,7 +35,7 @@ const questions = [
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Correct any detail before confirmation. After booking, ask to change the time or start a separate booking. The card shows the current appointment details."
+    "answer": "Choose Edit details to change the time, department, visit type, note or patient name. Verify a new email privately on screen. A time-only change moves the visit. For other changes, review the replacement before confirming. Cal.com may email both a new invitation and a cancellation. Keep original discards the proposal."
   },
   {
     "question": "What if my microphone does not work?",

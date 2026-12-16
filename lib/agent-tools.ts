@@ -72,18 +72,28 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       department, visitType, slotId: { type: 'string', description: 'ID of the opening selected from the most recent search' },
       patientName: { type: 'string', description: 'Sample patient name provided and confirmed by the caller' },
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
-      confirmed: { type: 'boolean', description: 'True only after explicit caller confirmation of the time, visit type and optional reason' },
+      confirmed: { type: 'boolean', enum: [false], description: 'Always false. Only prepares a proposal.' },
     }),
-    tool('booking_decision', 'respond_to_clinic_appointment_review', 'For the current booking or reschedule review. Confirm means the caller accepts exactly what the review proposes, including a proposed move. Change means the caller wants DIFFERENT details than those in the review. Use the returned reviewId, never the original appointment reference. Interpret the whole reply to the pending booking question in context. Confirm only if the caller clearly authorizes booking these exact details now. A condition, requested change, uncertainty, unrelated answer or refusal does not authorize booking. Include the entire caller reply verbatim. A mixed or self-corrected reply is unclear. Only report a booking after booked or already_booked with the matching appointment. For review_required or not_confirmed follow the returned message.', {
+    tool('edit_visit', 'edit_clinic_visit', 'Revise a tentative or saved visit. Send all changes together, omit unchanged fields. For a saved visit include its verified reference. For a name or email correction open the private screen editor. Return the review before asking for consent.', {
+      input: { type: 'object', properties: {
+        reference: { type: 'string', description: 'Only for a selected saved appointment. Omit before booking.' },
+        department, visitType,
+        reasonForVisit: { type: 'string', maxLength: 240, description: 'Caller-approved note. Empty string removes it. Omit to keep it.' },
+        date: { type: 'string', description: 'New Boston date YYYY-MM-DD, only if changing it.' },
+        time: { type: 'string', description: 'New Boston start HH:mm, only if changing it.' },
+        openEditor: { type: 'boolean', description: 'True to open the private on-screen form for contact changes.' },
+      }, additionalProperties: false },
+    }),
+    tool('pending_review', 'show_clinic_review', 'Read the latest proposal after screen edits. Only a returned reviewId can be confirmed.', {}),
+    tool('discard_changes', 'discard_clinic_changes', 'End the current draft, lookup, verification or proposed change. Keep all saved visits. Use even without a reviewId. Never cancels a saved appointment.', {}),
+    tool('booking_decision', 'respond_to_clinic_appointment_review', 'Respond to the current booking, edit, move or cancellation proposal. Confirm only clear authorization for this exact proposal. Conditions, mixed replies, corrections, questions and refusals never authorize a write. Include the entire current reply verbatim. A refusal ends this task. Use the returned reviewId, never an appointment reference.', {
       reviewId: { type: 'string', description: 'Copy reviewId from the pending confirmation_required result.' },
       decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] },
       reply: { type: 'string', description: 'The complete current caller utterance, including any condition or correction. Do not paraphrase or truncate.' },
     }),
-    tool('booking_status', 'check_clinic_booking', 'Check the original submission for the selected opening. Use after a pending or uncertain submission.', {
-      slotId: { type: 'string', description: 'ID of the selected opening in the original submission' },
-    }),
+    tool('booking_status', 'check_clinic_booking', 'Check the original request after any uncertain booking, edit, cancellation or move. Never resubmit the write.', {}),
     tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
-    tool('prepare_reschedule', 'prepare_clinic_reschedule', 'Use first whenever the caller wants to move an existing visit, including when they change the requested time. The service finds the verified original and checks the replacement together. Use only the facts the caller supplied. On later turns the service remembers the original. Read its question verbatim and wait for the answer.', {
+    tool('prepare_reschedule', 'prepare_clinic_reschedule', 'Only for a saved appointment. Use a new search for an unbooked choice. The service finds the verified original and checks the replacement together. Use only the facts the caller supplied. On later turns the service remembers the original. Read its question verbatim and wait for the answer.', {
       input: { type: 'object', properties: {
         original: { ...originalAppointment, description: 'Only facts spoken about the OLD appointment. A weekday alone is sufficient. Omit on follow-up turns.' },
         date: { type: 'string', description: 'Requested NEW Boston date as YYYY-MM-DD.' },
@@ -93,11 +103,10 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     }),
     tool('reset_intake', 'reset_clinic_intake', 'Clear the current appointment selection and start a separate visit intake. Existing bookings remain on the calendar and can be retrieved through verified email lookup.', {}),
     tool('front_desk_contact', 'show_clinic_front_desk', 'Show the clinic front desk details when the caller requests staff or there are no suitable new appointments.', {}),
-    tool('cancel', 'cancel_clinic_appointment', 'Cancel the selected appointment only after reading back the time and receiving explicit caller agreement.', {
+    tool('cancel', 'cancel_clinic_appointment', 'Prepare a cancellation of the selected saved appointment. Call before asking for confirmation. Read the review and submit the next answer through respond_to_clinic_appointment_review.', {
       input: { type: 'object', properties: {
         reference: { type: 'string', description: 'Reference returned by the current or verified appointment tool; never ask the caller to memorize it' },
-        confirmed: { type: 'boolean', description: 'True only after explicit cancellation confirmation' },
-      }, required: ['reference', 'confirmed'], additionalProperties: false },
+      }, required: ['reference'], additionalProperties: false },
     }),
     tool('request_verification', 'request_appointment_verification', 'Send a short email verification code to the contact entered before this call. Ask the caller to enter it privately on screen; never ask them to speak the code.', {}),
     tool('find_my_appointments', 'find_my_clinic_appointments', 'Find verified appointments. For a move, include only the ORIGINAL weekday/date/time the caller actually gave in input.original. For "move the Friday one to Monday", use purpose reschedule and original {weekday:"friday"}. This selects the matching original and returns its reference. Ask if ambiguous; search new openings separately.', {

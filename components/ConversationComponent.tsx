@@ -47,6 +47,7 @@ import {
 } from '@/lib/inspection';
 import { ClinicCaptions } from './ClinicCaptions';
 import { clinicRequest } from '@/lib/clinic-client';
+import { clinicVoicePreferences } from '@/lib/clinic-preferences';
 import { clinicBookingReply, clinicCaptionTurns } from './clinic-caption-turn';
 import type { ConversationComponentProps } from '@/types/conversation';
 
@@ -498,6 +499,18 @@ export default function ConversationComponent({
   useEffect(() => {
     if (clinicSession && finishedTurn) onClinicRefresh?.();
   }, [clinicSession, finishedTurn, onClinicRefresh]);
+
+  const lastPreferenceTurn = useRef(-1);
+  useEffect(() => {
+    if (!clinicSession) return;
+    const turn = captionTurns.findLast(item => item.uid === String(client.uid) && item.final && !item.interrupted);
+    if (!turn || turn.turnId <= lastPreferenceTurn.current) return;
+    lastPreferenceTurn.current = turn.turnId;
+    const facts = clinicVoicePreferences(turn.turnId, turn.text);
+    void clinicRequest({ action: 'voice_preferences', ...facts }, clinicSession).catch(() => {
+      // Missing evidence leaves the caller free to select an offered start on screen.
+    });
+  }, [captionTurns, client.uid, clinicSession]);
 
   const reportedReply = useRef('');
   useEffect(() => {

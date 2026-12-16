@@ -4,7 +4,10 @@ export function clinicRtmEnabled() {
   return Boolean(process.env.AGORA_CUSTOMER_ID && process.env.AGORA_CUSTOMER_SECRET && process.env.NEXT_PUBLIC_AGORA_APP_ID);
 }
 export async function bindClinicChannel(session: string, channel: string) {
-  await withClinicState(session, state => { state.call.rtm = { channel, revision: 0 }; });
+  await withClinicState(session, state => {
+    state.call.rtm = { channel, revision: 0 };
+    state.call.preferences ??= { turnId: -1 };
+  });
 }
 export async function notifyClinicChange(session: string) {
   const rtm = await withClinicState(session, state => {
