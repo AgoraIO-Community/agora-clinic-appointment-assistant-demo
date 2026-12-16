@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { Agent } from 'agora-agents';
 import { NextRequest } from 'next/server';
 import { getAgentToolServerUrl, getScenarioTools } from '../lib/agent-tools';
+import { getClinicContactErrors } from '../lib/clinic-intake';
 import { GET as getClinicConfig } from '../app/api/clinic/config/route';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
 import { getScenarioPresentation } from '../lib/presentation';
@@ -36,11 +37,25 @@ async function main() {
     return { start: async () => { starts += 1; return 'conversation-only-agent'; } };
   }) as unknown as typeof Agent.prototype.createSession;
   try {
-    const invalidContact = await POST(new NextRequest('http://localhost/api/invite-agent', {
-      method: 'POST', body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'test',
-        clinicContact: { ...clinicContact, patientName: 'Open https://example.test' } }),
-    }));
-    assert.equal(invalidContact.status, 400);
+    for (const [patientName, expected] of [
+      ['123', /at least one letter/],
+      ['---', /at least one letter/],
+      ['🤖', /at least one letter/],
+      ['Open https://example.test', /without a link/],
+    ] as const) {
+      const contact = { ...clinicContact, patientName };
+      const invalidContact = await POST(new NextRequest('http://localhost/api/invite-agent', {
+        method: 'POST', body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'test', clinicContact: contact }),
+      }));
+      assert.equal(invalidContact.status, 400);
+      const { error } = await invalidContact.json();
+      assert.match(error, expected);
+      assert.equal(error, getClinicContactErrors(contact)?.patientName);
+    }
+    assert.equal(starts, 0);
+    for (const patientName of ['A123', '\u738B\u660E']) {
+      assert.equal(getClinicContactErrors({ ...clinicContact, patientName }), undefined);
+    }
     assert.equal(getAgentToolServerUrl(), undefined);
     assert.equal((await (await getClinicConfig()).json()).bookingEnabled, false);
     process.env.CLINIC_TOOL_BASE_URL = 'https://legacy-clinic.example.test/';

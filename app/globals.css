@@ -1032,7 +1032,8 @@ html.agent-ui-root .clinic-entry-heading .demo-lead { font-size: 15px; margin: 1
 .clinic-contact p { font-size: 0.875rem; color: #b9c2cd; line-height: 1.55; }
 .clinic-contact p.demo-note { font-size: 13px; color: #acb5c2; }
 .clinic-contact-fields { display: grid; grid-template-columns: 1fr; gap: 15px; margin: 18px 0; }
-.clinic-contact-fields label, .clinic-code-form label { display: grid; gap: 6px; text-align: left; font-size: 13px; font-weight: 500; }
+.clinic-contact-fields > div, .clinic-code-form label { display: grid; gap: 6px; text-align: left; font-size: 13px; font-weight: 500; }
+.clinic-contact-fields [role='alert'] { color: #ffaaaa; }
 .clinic-contact-fields input, .clinic-code-form input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #5f6670; background: #101216; border-radius: 8px; }
 html.agent-ui-root .demo-welcome-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 20px 0 12px; }
 .demo-welcome-actions button.ag-button { min-height: 46px; font-size: 14px; padding: 0 16px; border-radius: 8px; }
@@ -1270,7 +1271,7 @@ html.agent-ui-root .demo-voice-dock-call button:hover:not(:disabled) { border-co
   .clinic-contact legend + p { clear: both; }
   .clinic-contact p, .clinic-contact p.demo-note { font-size: 13px; line-height: 1.48; }
   .clinic-contact-fields { gap: 10px; margin: 12px 0; }
-  .clinic-contact-fields label { gap: 4px; }
+  .clinic-contact-fields > div { gap: 4px; }
   html.agent-ui-root .demo-welcome-actions { margin: 14px 0 10px; }
   .demo-welcome-actions button.ag-button { padding: 0 10px; }
   html.agent-ui-root .clinic-workspace-shell:has(.clinic-voice-session) {

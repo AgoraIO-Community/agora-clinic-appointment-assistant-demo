@@ -1,4 +1,4 @@
-import { containsWebAddress } from '@/lib/clinic-intake';
+import { getClinicContactErrors } from '@/lib/clinic-intake';
 import { randomInt } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
@@ -53,13 +53,9 @@ export async function POST(request: NextRequest) {
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
     calConfig();
-    {
-      const contact = body.clinicContact;
-      if (!contact || typeof contact.patientName !== 'string' || typeof contact.email !== 'string' ||
-          containsWebAddress(contact.patientName) || !/\p{L}/u.test(contact.patientName) || contact.patientName.length > 100 || /[\r\n]/.test(contact.patientName) ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || contact.email.length > 254) {
-        return NextResponse.json({ error: 'Enter your demo patient name and contact email before starting.' }, { status: 400 });
-      }
+    const contactErrors = getClinicContactErrors(body.clinicContact);
+    if (contactErrors) {
+      return NextResponse.json({ error: contactErrors.patientName ?? contactErrors.email }, { status: 400 });
     }
     const clinicSession = createClinicSession();
     const clinicSessionId = getClinicSession(clinicSession)!;

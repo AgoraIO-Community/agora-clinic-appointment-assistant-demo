@@ -16,7 +16,7 @@ import { Button } from './ui/button';
 import { ClinicCaptions } from './ClinicCaptions';
 import { ClinicAppointmentWorkspace } from './ClinicAppointmentWorkspace';
 import type { VisitAction } from './ClinicVisitEditor';
-import { containsWebAddress } from '@/lib/clinic-intake';
+import { getClinicContactErrors } from '@/lib/clinic-intake';
 import { clinicRequest } from '@/lib/clinic-client';
 import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
 import { ClinicVerification, type ClinicVerificationState } from './ClinicVerification';
@@ -98,7 +98,9 @@ export default function LandingPage() {
   const [clinicConfigError, setClinicConfigError] = useState(false);
   const [contact, setContact] = useState<ClinicContact>({ patientName: '', email: '' });
   const verifiedContact = useRef<{ email: string; expiresAt: number } | undefined>(undefined);
-  const [contactError, setContactError] = useState('');
+  const [showContactErrors, setShowContactErrors] = useState(false);
+  const clinicContact = { patientName: contact.patientName.trim(), email: contact.email.trim() };
+  const contactErrors = getClinicContactErrors(clinicContact);
   const [options, setOptions] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot>();
   const [search, setSearch] = useState<SlotSearch>();
@@ -240,11 +242,11 @@ export default function LandingPage() {
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
     if (!clinicConfig || clinicConfigError) return;
-    if (clinicConfig.contactRequired && (!contact.patientName.trim() || containsWebAddress(contact.patientName) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()))) {
-      setContactError('Enter a sample name without a link and a valid email before starting.');
+    if (clinicConfig.contactRequired && contactErrors) {
+      setShowContactErrors(true);
       return;
     }
-    setContactError('');
+    setShowContactErrors(false);
     setClinicSession(undefined);
     verifiedContact.current = undefined;
     setAppointment(undefined);
@@ -297,7 +299,7 @@ export default function LandingPage() {
           body: JSON.stringify({
             requester_id: responseData.uid,
             channel_name: responseData.channel,
-            ...(clinicConfig.contactRequired ? { clinicContact: { patientName: contact.patientName.trim(), email: contact.email.trim() } } : {}),
+            ...(clinicConfig.contactRequired ? { clinicContact } : {}),
           } as ClientStartRequest),
         })
           .then(async (res) => {
@@ -576,10 +578,8 @@ export default function LandingPage() {
       bookingSetup={<>
         {clinicConfigError ? <div className="clinic-mode" role="alert">The appointment calendar is unavailable. <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button></div>
           : !clinicConfig ? <p className="clinic-mode" role="status">Loading appointment settings…</p>
-            : <>
-                <ClinicContactFields contact={contact} onChange={next => { setContact(next); setContactError(''); }} disabled={isLoading} />
-                {contactError ? <p className="clinic-mode" role="alert">{contactError}</p> : null}
-              </>}
+            : <ClinicContactFields contact={contact} onChange={setContact} disabled={isLoading}
+                errors={showContactErrors ? contactErrors : undefined} />}
         {clinicConfig && !clinicConfig.bookingEnabled ? <p className="clinic-mode">Voice booking tools are unavailable in this setup. You can still ask general clinic questions.</p> : null}
       </>}
     >
