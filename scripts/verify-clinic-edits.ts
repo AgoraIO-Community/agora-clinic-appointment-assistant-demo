@@ -95,7 +95,8 @@ async function session() {
 
 async function checkVoiceChoice() {
   const { call } = await session();
-  const say = (turn: number, text: string) => call('voice_preferences', { ...clinicVoicePreferences(turn, text) });
+  const yesterday = new Date(Date.parse(date + 'T12:00:00Z') - 86400000);
+  const say = (turn: number, text: string) => call('voice_preferences', { ...clinicVoicePreferences(turn, text, yesterday) });
   const search = (extra = {}) => call('search', { audience: 'voice', input: { ...morning, ...extra } });
   for (const [utterance, expected] of [
     ['How about eleven thirty tomorrow morning?', '11:30'],

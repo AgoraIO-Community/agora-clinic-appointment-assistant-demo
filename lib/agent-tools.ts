@@ -49,7 +49,7 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
     tool('search', 'search_earliest_clinic_openings', 'Find the first available openings when the caller has no scheduling preferences.', {
       department, visitType, period: { type: 'string', enum: ['any'] },
     }, ['department', 'visitType']),
-    tool('search', 'search_dated_clinic_openings', 'Find openings on a given Boston date, optionally limited to morning or afternoon. Use any for the whole day.', {
+    tool('search', 'search_dated_clinic_openings', 'Use only for a whole Boston day or morning/afternoon. If a start time was spoken use search_clinic_schedule.', {
       department, visitType,
       date: { type: 'string', description: 'Requested Boston date as YYYY-MM-DD' },
       period: { type: 'string', enum: ['any', 'morning', 'afternoon'] },
@@ -74,7 +74,7 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       reasonForVisit: { type: 'string', maxLength: 240, description: 'Optional brief reason in the caller’s own words, read back and approved for the provider. Pass an empty string if declined. Do not infer a diagnosis or include a transcript.' },
       confirmed: { type: 'boolean', enum: [false], description: 'Always false. Only prepares a proposal.' },
     }),
-    tool('edit_visit', 'edit_clinic_visit', 'Revise a tentative or saved visit. Send all changes together, omit unchanged fields. For a saved visit include its verified reference. For a name or email correction open the private screen editor. Return the review before asking for consent.', {
+    tool('edit_visit', 'edit_clinic_visit', 'Use for ANY change to visit type, department or note, even if the caller mentions a time. Send all changes together. Omit unchanged fields. Use only the current verified reference. For a name or email correction open the private screen editor. Return the review before asking for consent.', {
       input: { type: 'object', properties: {
         reference: { type: 'string', description: 'Only for a selected saved appointment. Omit before booking.' },
         department, visitType,
@@ -92,9 +92,11 @@ export function getScenarioTools(baseUrl?: string, session?: string): LlmTool[] 
       reply: { type: 'string', description: 'The complete current caller utterance, including any condition or correction. Do not paraphrase or truncate.' },
     }),
     tool('booking_status', 'check_clinic_booking', 'Check the original request after any uncertain booking, edit, cancellation or move. Never resubmit the write.', {}),
-    tool('current_appointment', 'show_current_clinic_appointment', 'Read the current sample appointment and show its card.', {}),
-    tool('prepare_reschedule', 'prepare_clinic_reschedule', 'Only for a saved appointment. Use a new search for an unbooked choice. The service finds the verified original and checks the replacement together. Use only the facts the caller supplied. On later turns the service remembers the original. Read its question verbatim and wait for the answer.', {
+    tool('current_appointment', 'show_current_clinic_appointment', 'Required on every question about a current visit, even immediately after a change. Read the live appointment and show its card.', {}),
+    tool('prepare_reschedule', 'prepare_clinic_reschedule', 'Time-only move of a saved appointment. Use edit_clinic_visit for changes to visit type or note. Use a new search for an unbooked choice. The service finds the verified original and checks the replacement together. Use only the facts the caller supplied. On later turns the service remembers the original. Read its question verbatim and wait for the answer.', {
       input: { type: 'object', properties: {
+        visitType, department,
+        reasonForVisit: { type: 'string', maxLength: 240, description: 'Only if also editing the note. Empty removes it.' },
         original: { ...originalAppointment, description: 'Only facts spoken about the OLD appointment. A weekday alone is sufficient. Omit on follow-up turns.' },
         date: { type: 'string', description: 'Requested NEW Boston date as YYYY-MM-DD.' },
         weekday: { type: 'string', description: 'NEW weekday if the caller said one. Copy independently of the date.' },

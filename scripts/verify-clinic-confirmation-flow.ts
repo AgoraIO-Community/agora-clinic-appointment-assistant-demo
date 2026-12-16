@@ -3,6 +3,9 @@ import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
 import { createClinicSession, getClinicSession } from '../lib/clinic-session';
 import { setClinicIdentityContact } from '../lib/clinic-identity';
+import { bindClinicChannel } from '../lib/clinic-events';
+import { matchesClinicReview } from '../lib/clinic-consent';
+import { clinicVoicePreferences } from '../lib/clinic-preferences';
 import { withClinicState } from '../lib/clinic-store';
 
 const originalNow = Date.now;
@@ -461,6 +464,103 @@ async function checkEmptyReschedule() {
   assert.equal(calendar.size, 1);
 }
 
+
+async function checkSpokenRequests() {
+  calendar.clear();
+  const { id, call } = await session();
+  await bindClinicChannel(id, 'fixture');
+  const now = new Date('2026-12-16T06:00:00Z');
+  const facts = (text: string) => clinicVoicePreferences(1, text, now);
+  let turn = 0;
+  const say = (text: string) => call('voice_preferences', { ...facts(text), turnId: ++turn });
+  const approve = async (reviewId: string, readBack: string) => {
+    const reply = 'Yes, please.';
+    await say(reply);
+    await call('booking_reply', { reviewId, readBack, reply, submit: true, turnId: turn, answerAt: Date.now() });
+    return call('booking_decision', { ...voice, reviewId, reply, decision: 'confirm' });
+  };
+  const checkReadBack = async (spoken: string, expected: boolean) => {
+    const review = await withClinicState(id, state => state.call.cal!.offer!.review!);
+    assert.equal(matchesClinicReview(spoken, review.readBack, review.facts), expected, spoken);
+  };
+  assert.equal(facts('Friday. December eighteenth, at eleven in the morning.').date, '2026-12-18');
+  assert.equal(facts('Friday December 17th at noon').ambiguous, true);
+  assert.equal(facts('Next Thursday at three').ambiguous, true);
+  assert.equal(facts('Not nine, make it half past ten').time, '10:30');
+  assert.equal(facts('Ten thirty or eleven AM').time, undefined);
+  assert.equal(facts('I have a two year old').time, undefined);
+  assert.equal(facts('That one sounds fine').time, undefined);
+  assert.equal(facts('December 11th').time, undefined);
+  assert.equal(facts('After ten and before noon').after, '10:00');
+  assert.equal(facts('After ten and before noon').before, '12:00');
+  assert.equal(facts('January fifth at one thirty').date, '2027-01-05');
+  assert.equal(clinicVoicePreferences(1, 'tomorrow', new Date('2026-03-08T04:55Z')).date, '2026-03-08');
+
+  const day = { ...morning, date: '2026-12-17', period: 'any' };
+  slots = ['17', '18'].flatMap(d => Array.from({ length: 16 }, (_, i) =>
+    new Date(Date.parse('2026-12-' + d + 'T14:00Z') + i * 1800000).toISOString()));
+  await say('An initial visit tomorrow after ten and before noon.');
+  const range = await call('search', day);
+  assert.deepEqual(range.options.map((item: { time: string }) => item.time), ['10:30', '11:00', '11:30']);
+  await say('That works for me.');
+  assert.equal((await call('select_slot', { ...voice, slotId: range.options[0].id })).status, 'clarification_required');
+  await say('Tomorrow at eleven thirty in the morning.');
+  const first = await call('search', day);
+  assert.equal(first.selectedSlot.time, '11:30');
+  assert.equal((await call('receipt')).options.length, 1);
+  await say('No. Please do not book anything.');
+  assert.equal((await call('receipt')).bookingReview, null);
+  assert.equal((await call('confirm_review', { reviewId: first.reviewId })).status, 'review_required');
+
+  await say('An initial visit with adult care tomorrow morning. Please add the note. Routine checkup.');
+  const list = await call('search', day);
+  await say('Ten thirty AM. Please.');
+  const wrong = list.options[2].id;
+  const proposal = await call('book', { ...day, patientName, slotId: wrong, confirmed: false, reasonForVisit: 'Routine checkup.' });
+  assert.match(proposal.readBack, /10:30 AM.*Routine checkup/);
+  const exact = await call('search', { ...day, preferredTime: '10:30' });
+  assert.match(exact.readBack, /Routine checkup/);
+  await checkReadBack(exact.readBack.replace(patientName, 'you'), false);
+  await checkReadBack(exact.readBack.replace('Routine checkup', 'Annual visit'), false);
+  const booking = await approve(exact.reviewId, exact.readBack);
+  assert.equal(booking.status, 'booked');
+  const { reference } = booking.appointment;
+  const original = { date: day.date, time: '10:30' };
+  const prepare = (weekday: string, time: string) => call('prepare_reschedule', { ...voice, input: { original, weekday, time } });
+  await say('Keep my appointment at the same time. Changed it to a follow-up visit. And removed the note.');
+  const edit = await prepare('thursday', '10:30');
+  assert.match(edit.readBack, /same time.*follow-up.*removed/);
+  const natural = edit.readBack.replace('Thu, Dec 17,', 'Thursday December seventeenth at');
+  await checkReadBack(natural.replace('The visit note will be removed.', ''), false);
+  await checkReadBack(natural.replace('follow-up', 'initial'), false);
+  await checkReadBack(natural.replace('and cancel the original once it is confirmed', ''), false);
+  const updated = await approve(edit.reviewId, natural);
+  assert.equal(updated.status, 'updated');
+  assert.equal(updated.appointment.reasonForVisit, undefined);
+  assert.equal(updated.appointment.visitType, 'follow_up');
+  await say('Move my Thursday appointment to Friday, December eighteenth at eleven in the morning.');
+  assert.equal((await prepare('monday', '11:00')).status, 'clarification_required');
+  const move = await prepare('friday', '11:00');
+  const oldStart = 'Thursday December 17th at 10:30 AM EST';
+  const nextStart = 'Friday December 18th at 11 AM EST';
+  const ask = (from: string, to: string) => 'Would you like me to reschedule the visit for ' + patientName + ' from ' + from + ' to ' + to + '?';
+  await checkReadBack(ask(nextStart, oldStart), false);
+  await checkReadBack(ask(oldStart, nextStart.replace('11 AM', '11 PM')), false);
+  await checkReadBack(ask(oldStart, nextStart).replace(patientName, 'Someone Else'), false);
+  const moved = await approve(move.reviewId, ask(oldStart, nextStart));
+  assert.equal(moved.status, 'rescheduled');
+  assert.equal(moved.appointment.date, '2026-12-18');
+  assert.equal((await call('current_appointment', voice)).appointment.time, '11:00');
+  await say('Please cancel my appointment.');
+  const cancellation = await call('cancel', { ...voice, input: { reference } });
+  const cancel = 'Shall I cancel the appointment for ' + patientName + ' on ' + nextStart + '?';
+  await checkReadBack(cancel.replace('cancel', 'book'), false);
+  await checkReadBack(cancel.replace('EST', 'EDT'), false);
+  await checkReadBack(cancel.replace('Friday', 'Monday'), false);
+  assert.equal((await approve(cancellation.reviewId, cancel)).status, 'cancelled');
+  assert.equal([...calendar.values()].filter(item => item.status === 'accepted').length, 0);
+}
+
 async function main() {
   try {
     await checkMoves();
@@ -476,6 +576,7 @@ async function main() {
     await checkVoiceReview();
     await checkDelayedVoiceDecision();
     await checkEmptyReschedule();
+    await checkSpokenRequests();
     console.log('Voice time selection, complete consent, tentative changes and empty verified lookup passed.');
   } finally {
     globalThis.fetch = originalFetch;

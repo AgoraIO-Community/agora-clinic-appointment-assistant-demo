@@ -6,6 +6,7 @@ import { calClinicAction, getCalReceipt, recordClinicBookingReply } from '@/lib/
 import { getClinicVerificationSummary, handleClinicIdentityAction } from '@/lib/clinic-identity';
 import { notifyClinicChange } from '@/lib/clinic-events';
 import { withClinicState } from '@/lib/clinic-store';
+import { recordPreferences } from '@/lib/clinic-voice';
 import { selectClinicOpening } from '@/lib/clinic-workspace';
 
 export const dynamic = 'force-dynamic';
@@ -32,16 +33,7 @@ export async function POST(request: NextRequest) {
       if (body.audience === 'voice' || !Number.isSafeInteger(body.turnId) || body.turnId < 0) {
         return response({ status: 'invalid_request' }, 400);
       }
-      const clock = (value: unknown) => typeof value === 'string' && /^(?:09|1[0-6]):[0-5]\d$/.test(value) ? value : undefined;
-      await withClinicState(session, state => {
-        const previous = state.call.preferences;
-        if (!previous || previous.turnId >= body.turnId) return;
-        const visitType = ['general_consultation', 'follow_up'].includes(body.visitType) ? body.visitType : previous.visitType;
-        state.call.preferences = {
-          turnId: body.turnId, visitType, time: clock(body.time), earliest: body.earliest === true,
-          excludedTime: clock(body.excludedTime),
-        };
-      });
+      await withClinicState(session, state => recordPreferences(state, body));
       return response({ status: 'received' });
     }
     if (body.action === 'booking_reply' || body.action === 'confirm_review' || body.action === 'booking_decision') {

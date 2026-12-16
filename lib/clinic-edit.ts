@@ -7,6 +7,8 @@ import { maskedEmail, normalizeClinicEmail, validClinicContact, type ClinicConta
 import { containsWebAddress, normalizeVisitReason } from './clinic-intake';
 import { cancellationReview, prepareBookingReview, prepareMoveReview, updateReview } from './clinic-review';
 import { clinicSearchDateRange, type Slot, type SlotSearch } from './clinic-schedule';
+import { dateWeekday } from './clinic-dates';
+import { clarifyChoice, conflictsWithSpeech } from './clinic-voice';
 import { findEditingSlot } from './clinic-slots';
 import { withClinicState, type ClinicState } from './clinic-store';
 
@@ -84,7 +86,7 @@ function invalidate(state: ClinicState) {
 function reviewResult(review: VisitReview): CalResult {
   return {
     status: 'confirmation_required', reviewId: review.id, readBack: review.readBack,
-    message: 'Read this proposal once, then wait. Use this reviewId for the complete answer. Nothing has been submitted.',
+    message: 'Say exactly the complete readBack, including the patient name, the change and the question. Wait for consent. Nothing has been submitted.',
   };
 }
 
@@ -117,6 +119,8 @@ export function discardChanges(session: string, body: Record<string, unknown>) {
     }
     delete state.call.slotChoice;
     delete state.call.replacementIdentity;
+    const facts = state.call.preferences;
+    if (facts) state.call.preferences = { turnId: facts.turnId, visitType: facts.visitType };
     invalidate(state);
     return { status: 'discarded', message: 'The proposed changes were discarded. No calendar change was made. Stop scheduling and wait.' };
   });
@@ -180,7 +184,7 @@ function readEdit(state: ClinicState, input: Record<string, unknown>, voice: boo
   if (!saved && (cal?.changingAppointment || (cal?.foundReferences?.length && !cal.selected))) {
     return { error: { status: 'select_existing_appointment' } };
   }
-  if (input.reference !== saved?.appointment.reference || (input.version !== undefined &&
+  if ((!voice || input.reference !== undefined) && input.reference !== saved?.appointment.reference || (input.version !== undefined &&
     input.version !== (state.call.availabilityRequest ?? 0))) return { error: changed };
   if (input.slotId && input.slotId !== base.target?.id) return { error: changed };
   if (voice && ('patientName' in input || 'newEmail' in input)) return { error: invalid };
@@ -196,16 +200,32 @@ function readEdit(state: ClinicState, input: Record<string, unknown>, voice: boo
 }
 
 export async function prepareVisitEdit(session: string, body: Record<string, unknown>): Promise<CalResult> {
-  const input = record(body.input);
   const voice = body.audience === 'voice';
   const draft = await withClinicState(session, state => {
+    const input = { ...record(body.input) };
     const edit = readEdit(state, input, voice);
     if (edit.error) return { result: edit.error };
     const cal = state.call.cal ??= { appointments: {} };
     const { base, proposed } = edit;
     const facts = state.call.preferences;
-    if (voice && facts && input.time && input.time !== base.target?.time && input.time !== facts.time) {
-      return { result: { status: 'clarification_required', message: 'Ask for the exact new time or use the on-screen editor.' } };
+    if (voice && facts && !input.openEditor) {
+      const saved = base.saved?.appointment;
+      if (conflictsWithSpeech(input, facts) ||
+          (facts.original?.date && facts.original.date !== saved?.date) ||
+          (facts.original?.time && facts.original.time !== saved?.time) ||
+          (facts.original?.weekday && (!saved || dateWeekday(saved.date) !== facts.original.weekday))) {
+        return { result: clarifyChoice };
+      }
+      if (input.time && input.time !== base.target?.time && input.time !== facts.time) return { result: clarifyChoice };
+      if (input.date && input.date !== base.target?.date && input.date !== facts.date) return { result: clarifyChoice };
+      if (facts.sameTime && saved && ((facts.time && facts.time !== saved.time) || (input.time && input.time !== saved.time))) {
+        return { result: clarifyChoice };
+      }
+      if (facts.statedVisit) input.visitType = facts.visitType;
+      if (facts.department) input.department = facts.department;
+      if (facts.reasonForVisit !== undefined) input.reasonForVisit = facts.reasonForVisit;
+      if (facts.date) input.date = facts.date;
+      if (facts.time) input.time = facts.time;
     }
     if (input.openEditor === true) {
       // Freeze the proposal while a patient is editing. Old speech and late clicks cannot approve it.

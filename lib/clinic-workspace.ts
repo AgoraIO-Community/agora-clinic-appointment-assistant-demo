@@ -1,4 +1,5 @@
 import { prepareBookingReview, prepareMoveReview } from './clinic-review';
+import { fitsPreference } from './clinic-voice';
 import { fitsClinicHours, formatSlot } from './clinic-schedule';
 import { withClinicState, type ClinicState } from './clinic-store';
 
@@ -25,6 +26,25 @@ export function getClinicWorkspace(session: string) {
   return withClinicState(session, clinicWorkspaceSnapshot);
 }
 
+// Slot identifiers are opaque to the model. Only narrow a live offer when a
+// single start is independently identified by the caller's final turn.
+export function narrowVoiceOpening(state: ClinicState, requested: unknown) {
+  const { preferences, slotChoice } = state.call;
+  const offer = offerFor(state);
+  if (!offer || !preferences || slotChoice || !offer.options.some(slot => slot.id === requested)) return requested;
+  if (preferences.ambiguous || preferences.stop) return;
+  const candidates = offer.options.filter(slot => fitsPreference(slot, preferences));
+  if (preferences.time || preferences.earliest) {
+    if (!candidates.length || (!preferences.earliest && candidates.length !== 1)) return;
+    const [slot] = candidates;
+    offer.options = [slot];
+    offer.search = { ...offer.search, date: slot.date, preferredTime: slot.time };
+    offer.requiresExplicitTime = false;
+    return slot.id;
+  }
+  if (offer.options.length === 1 && candidates.length && !offer.requiresExplicitTime) return requested;
+}
+
 // Selection is a reversible intent, never a reservation or booking confirmation.
 export function selectClinicOpening(session: string, slotId?: unknown, voice = false) {
   return withClinicState(session, state => {
@@ -40,7 +60,11 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
       delete state.call.slotChoice;
       return { status: 'search_again', message: 'Refresh availability before selecting an opening.' };
     }
-    const selectedSlot = offer.options.find(slot => slot.id === (slotId ?? state.call.slotChoice?.id));
+    const choice = voice && slotId !== undefined ? narrowVoiceOpening(state, slotId) : slotId ?? state.call.slotChoice?.id;
+    if (voice && slotId !== undefined && !choice) {
+      return { status: 'clarification_required', message: 'Ask for a specific start or check the requested time again. Do not ask for consent.' };
+    }
+    const selectedSlot = offer.options.find(slot => slot.id === choice);
     if (!selectedSlot || !fitsClinicHours(selectedSlot) || Date.parse(selectedSlot.startsAt) <= Date.now()) {
       return { status: 'selection_unavailable', message: 'Choose an opening from the current availability.' };
     }

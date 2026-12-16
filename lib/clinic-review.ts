@@ -12,7 +12,7 @@ export function prepareBookingReview(offer: NonNullable<CalCallState['offer']>, 
   const department = CLINIC_DEPARTMENTS[offer.search.department];
   const when = local({ weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const readBack = `For ${patientName}, I have your ${visit.toLowerCase()} with ${department} on ${when} Boston time. `
-    + (reasonForVisit ? `The reason is ${reasonForVisit}. ` : '') + BOOKING_QUESTION;
+    + (reasonForVisit ? `The reason is ${reasonForVisit.replace(/[.!?]+$/, '')}. ` : '') + BOOKING_QUESTION;
   offer.reasonForVisit = reasonForVisit;
   if (offer.review?.id && offer.review.slotId === slot.id && offer.review.readBack === readBack) return offer.review;
   const facts = { patient: patientName, visit, department, weekday: local({ weekday: 'long' }),
@@ -23,14 +23,16 @@ export function prepareBookingReview(offer: NonNullable<CalCallState['offer']>, 
 export function prepareMoveReview(offer: NonNullable<CalCallState['offer']>, original: Appointment, target: Slot) {
   const existing = offer.review;
   if (existing?.id && existing.move?.reference === original.reference && existing.move.originalSlotId === original.id && existing.slotId === target.id) return existing;
-  const readBack = `Would you like me to move your appointment from ${formatSlot(original)} to ${formatSlot(target)}?`;
+  const readBack = `Shall I move the appointment for ${original.patientName} from ${formatSlot(original)} to ${formatSlot(target)}?`;
   return offer.review = { id: randomUUID(), preparedAt: Date.now(), slotId: target.id, readBack, approved: false,
+    facts: { kind: 'move', patient: original.patientName, from: formatSlot(original), to: formatSlot(target) },
     move: { reference: original.reference, originalSlotId: original.id } };
 }
 
 export function cancellationReview(item: Appointment): VisitReview {
   return {
     id: randomUUID(), preparedAt: Date.now(), approved: false, slotId: item.id,
+    facts: { kind: 'cancel', patient: item.patientName, from: formatSlot(item) },
     cancel: { reference: item.reference, originalSlotId: item.id },
     readBack: `Shall I cancel the appointment for ${item.patientName} on ${formatSlot(item)}?`,
   };
@@ -42,11 +44,16 @@ export function updateReview(edit: Replacement): VisitReview {
   const note = details.reasonForVisit ? 'The note will be “' + details.reasonForVisit + '”.'
     : original.appointment.reasonForVisit ? 'The visit note will be removed.' : '';
   const readBack = [
-    `Replace the visit on ${formatSlot(original.appointment)} with one for ${contact.patientName} ${when}.`,
+    `For ${contact.patientName}, replace the visit on ${formatSlot(original.appointment)} with one ${when}.`,
     `This is ${details.visitType === 'follow_up' ? 'a' : 'an'} ${VISIT_TYPES[details.visitType].toLowerCase()} with ${CLINIC_DEPARTMENTS[details.department]}.`,
     note,
     contact.email !== original.email ? 'It will use the new verified email.' : '',
     'Shall I book the replacement and cancel the original once it is confirmed?',
   ].filter(Boolean).join(' ');
-  return { id: randomUUID(), preparedAt: Date.now(), slotId: target.id, readBack, edit, approved: false };
+  return { id: randomUUID(), preparedAt: Date.now(), slotId: target.id, readBack, edit, approved: false,
+    facts: { kind: 'update', patient: contact.patientName, from: formatSlot(original.appointment),
+      to: target.id === original.appointment.id ? undefined : formatSlot(target),
+      visit: VISIT_TYPES[details.visitType], department: CLINIC_DEPARTMENTS[details.department],
+      reason: details.reasonForVisit, removeNote: !!original.appointment.reasonForVisit && !details.reasonForVisit,
+      newEmail: contact.email !== original.email } };
 }
