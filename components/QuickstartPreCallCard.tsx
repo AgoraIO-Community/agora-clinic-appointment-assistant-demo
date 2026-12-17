@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { ArrowUpRight, CalendarCheck, CalendarClock, Loader2, MapPin, Mic, ShieldCheck } from 'lucide-react';
+import { CalendarCheck, CalendarClock, Loader2, MapPin, Mic, ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
 import { Alert, AlertDescription } from './ui/alert';
 import { UseCaseRequestLink } from './DemoFeedback';
@@ -73,9 +73,7 @@ export function QuickstartPreCallCard({
               )}
               {isLoading ? 'Connecting…' : scenario.startLabel}
             </Button>
-            <Button size="lg" variant="outline" onClick={onBuild}>
-              Build Now <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-            </Button>
+            <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
           </div>
           {error && (
             <Alert variant="destructive">
