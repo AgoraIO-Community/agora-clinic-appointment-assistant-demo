@@ -16,6 +16,8 @@ After booking, review the server-confirmed appointment card. Enter a sample name
 
 The agent can collect a brief optional reason for the visit and read it back before confirmation. The receipt shows that caller-supplied reason. Cal.com receives the visit type and reason as readable booking notes, while structured metadata preserves the intake labels. A short fictional example such as “Routine follow-up to discuss the previous visit” is sufficient; no detailed medical history or transcript is needed.
 
+For voice cancellation, say “Please cancel my appointment” and identify the visit. The server checks the request against the selected visit before preparing a cancellation. If the agent retries a completed edit during the same confirmation turn, the server can return the matching receipt without another calendar write.
+
 Try “Keep the same time, make it a follow-up and remove my note.” Use **Edit details** for name changes and private verification of a new email. Review all changes together or choose **Keep original**. Date and time changes alone use native rescheduling. Other edits of an accepted demo visit require a new invitation followed by cancellation of the original after the replacement is verified. This can send two emails. Use **Check result** for an uncertain operation.
 
 ## 3. Architecture & Tech Stack
@@ -77,7 +79,7 @@ Choose FAQ in the header to read scenario-specific usage answers in a right-side
 
 The main view shows offered days and slots, a tentative selection, visit details and the confirmed receipt. The scrollable transcript shows live and completed turns during and after the call. Scroll back to read earlier turns or select **Scroll to end** to follow new text.
 
-When several openings match, give an exact start time or click one. To change a visit by voice, identify the original and give all requested changes together. Review the Boston dates, times and any note before confirming. If the assistant cannot verify spoken confirmation, review and confirm the appointment on screen. A verified lookup that finds no upcoming or pending visits allows a new booking in the same call.
+When several openings match, give an exact start time or click one. Correcting an unbooked visit retires the previous confirmation. Only confirm the revised proposal after the new availability check. To change a visit by voice, identify the original and give all requested changes together. Review the Boston dates, times and any note before confirming. If the assistant cannot verify spoken confirmation, review and confirm the appointment on screen. A verified lookup that finds no upcoming or pending visits allows a new booking in the same call.
 
 A clicked opening calls signed `select_slot`, which validates the current offer without booking. The browser refreshes its snapshot and delivers the returned intent through toolkit `sendText` using `APPEND`. The agent calls `show_selected_clinic_opening` before confirmation; voice choices use `select_clinic_opening`. Booking and rescheduling stay server tools. Search snapshots carry up to 224 offered openings; the model receives at most three examples plus exact contiguous windows. New searches and expired offers clear stale selections. Pending, expired and empty searches have distinct UI states. This uses event-driven snapshot recovery, without polling or reminders.
 

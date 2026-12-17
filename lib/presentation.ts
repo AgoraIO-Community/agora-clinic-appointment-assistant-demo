@@ -5,20 +5,23 @@ export const presentation: ScenarioPresentation = {
   "id": "05-medical-triage-booking",
   "name": "Clinic Appointment Assistant",
   "purpose": "Clinic questions and visit planning",
-  "summary": "Ask about the clinic or book an appointment by voice.",
-  "featuresHeading": "In this conversation",
+  "summary": "Book or change a visit by voice with the AI receptionist at Agora Family Clinic in Boston.",
+  "featuresHeading": "Try saying",
   "features": [
     {
-      "icon": "stethoscope",
-      "title": "Clinic questions"
-    },
-    {
       "icon": "calendarCheck",
-      "title": "Appointment booking"
+      "title": "Book a visit",
+      "example": "What’s the earliest opening for a checkup?"
     },
     {
-      "icon": "triangleAlert",
-      "title": "Emergency guidance"
+      "icon": "calendarClock",
+      "title": "Reschedule",
+      "example": "Can I move my visit to Friday morning?"
+    },
+    {
+      "icon": "mapPin",
+      "title": "Plan your visit",
+      "example": "Where can I park near the clinic?"
     }
   ],
   "builtWith": [

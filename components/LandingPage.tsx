@@ -575,12 +575,25 @@ export default function LandingPage() {
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={!clinicConfig || clinicConfigError} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
       receipt={receipt}
+      bookingEnabled={!!clinicConfig?.bookingEnabled}
       bookingSetup={<>
-        {clinicConfigError ? <div className="clinic-mode" role="alert">The appointment calendar is unavailable. <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button></div>
-          : !clinicConfig ? <p className="clinic-mode" role="status">Loading appointment settings…</p>
-            : <ClinicContactFields contact={contact} onChange={setContact} disabled={isLoading}
-                errors={showContactErrors ? contactErrors : undefined} />}
-        {clinicConfig && !clinicConfig.bookingEnabled ? <p className="clinic-mode">Voice booking tools are unavailable in this setup. You can still ask general clinic questions.</p> : null}
+        <ClinicContactFields
+          contact={contact}
+          onChange={setContact}
+          disabled={isLoading || !clinicConfig || clinicConfigError}
+          bookingEnabled={!!clinicConfig?.bookingEnabled}
+          errors={showContactErrors ? contactErrors : undefined}
+        />
+        {clinicConfigError ? (
+          <div className="clinic-mode" role="alert">
+            The appointment calendar is unavailable.
+            <Button variant="ghost" size="sm" onClick={() => void loadClinicConfig()}>Try again</Button>
+          </div>
+        ) : !clinicConfig ? (
+          <p className="clinic-mode" role="status">Loading appointment settings…</p>
+        ) : !clinicConfig.bookingEnabled && (
+          <p className="clinic-mode">Voice booking tools are unavailable in this setup. You can still ask general clinic questions.</p>
+        )}
       </>}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
@@ -615,7 +628,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup, bookingEnabled }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -628,6 +641,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onCloseBuildAutoFocus: (event: Event) => void;
   receipt?: ConversationPanelProps['agentRun'];
   bookingSetup?: ReactNode;
+  bookingEnabled: boolean;
   children: ReactNode;
   business?: ReactNode;
   endedByTimeout?: boolean;
@@ -657,27 +671,32 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
         {active ? children : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
-            <div className="demo-session-heading">
-              <div>
-                <h2>Session ended.</h2>
-                {endedByTimeout && (
-                  <p className="demo-note" role="status">
-                    Your 10-minute session has ended. Start again to continue.
-                  </p>
-                )}
-              </div>
-            </div>
+            {endedByTimeout && (
+              <p className="demo-note" role="status">
+                Your 10-minute session has ended. Start again to continue.
+              </p>
+            )}
             {receipt?.content}
             <ClinicCaptions turns={inspection.messages} />
-            <div className="demo-ended-actions">
-              <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
-              <Button onClick={onBuild}>Build Now</Button>
-            </div>
             {bookingSetup}
+            <div className="demo-ended-actions">
+              <Button disabled={disabled || loading} onClick={onStart}>Start again</Button>
+              <Button variant="outline" onClick={onBuild}>Build Now</Button>
+            </div>
             <PostCallFeedback />
           </section>
         ) : (
-          <div className="clinic-entry-layout"><QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} bookingSetup={bookingSetup} /></div>
+          <QuickstartPreCallCard
+            scenario={scenario}
+            isLoading={loading}
+            disabled={disabled}
+            error={error}
+            onStart={onStart}
+            onBuild={onBuild}
+            onRequestUseCase={() => setFeedbackPlacement('pre_call')}
+            bookingSetup={bookingSetup}
+            bookingEnabled={bookingEnabled}
+          />
         )}
       </ConversationWorkspace>
       {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}

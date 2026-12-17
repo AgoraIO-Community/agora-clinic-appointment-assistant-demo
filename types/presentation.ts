@@ -4,7 +4,7 @@ export interface ScenarioPresentation {
   purpose: string;
   summary: string;
   featuresHeading: string;
-  features: { icon: 'stethoscope' | 'calendarCheck' | 'triangleAlert'; title: string }[];
+  features: { icon: 'calendarCheck' | 'calendarClock' | 'mapPin'; title: string; example: string }[];
   builtWith: string[];
   startLabel: string;
   boundaryShort: string;

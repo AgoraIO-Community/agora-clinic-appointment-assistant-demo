@@ -20,6 +20,7 @@ export type VoicePreferences = When & {
   ambiguous?: boolean;
   reasonForVisit?: string;
   stop?: boolean;
+  request?: 'cancel' | 'reset_intake' | 'discard_changes';
 };
 
 const hours: Record<string, number> = { twelve: 12, one: 1, two: 2, three: 3, four: 4, nine: 9, ten: 10, eleven: 11 };
@@ -71,6 +72,19 @@ function dictatedNote(text: string) {
   if (reason && !containsWebAddress(reason) && !/@|\b(?:code|email|password|\d{6}|and then|please|appointment|tomorrow)\b/i.test(reason)) return reason;
 }
 
+// Extract only direct requests, independently of the tool selected by the model.
+function explicitRequest(value: string): VoicePreferences['request'] {
+  const request = value.trim()
+    .replace(/^(?:discard|forget|skip|drop|ignore|stop|decline|reject|abandon|cancel) the (?:reschedule|request|move|change|edit)s?[.!]\s+/, '')
+    .replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:can|could|would|will) you |(?:i want|i need|i'd like|i would like) to )?(?:please )?/, '');
+  if (/^i (?:don't|do not) have (?:an?|any) (?:appointment|booking|visit)\b/.test(request)) return 'discard_changes';
+  if (/\b(?:no|not|don't|never|if|unless|maybe|or|but|instead|keep|changes?|move|reschedule|note|except|only|cancellation|reminder)\b/.test(request)) return;
+  const cancel = /^cancel (?:my |the |this |that )?(?:(?:original|current|existing|confirmed|initial|follow up|[a-z]+day) )?(?:appointment|booking|visit)\b/;
+  if (cancel.test(request)) return 'cancel';
+  if (/^(?:start over|(?:book|schedule|make|start) (?:another|a new|a separate) (?:appointment|booking|visit))\b/.test(request)) return 'reset_intake';
+}
+
 export function clinicVoicePreferences(turnId: number, utterance: string, now = new Date()): VoicePreferences {
   const value = utterance.toLowerCase().replace(/[-–]/g, ' ').replace(/[’]/g, "'")
     .replace(/\bnoon\b/g, '12 pm').replace(/\bhalf past (\w+)\b/g, '$1 thirty');
@@ -93,6 +107,9 @@ export function clinicVoicePreferences(turnId: number, utterance: string, now = 
   if (/\bmorning\b/.test(target)) facts.period = 'morning';
   if (/\bafternoon\b/.test(target)) facts.period = 'afternoon';
   facts.reasonForVisit = dictatedNote(utterance);
-  facts.stop = /^(?:no(?: thanks| thank you)?|never mind|nevermind|stop)[.! ]*$|\b(?:do not|don't|please stop) (?:book|schedule|make any changes|change anything|cancel|reschedule)\b/.test(value);
+  facts.stop = /^(?:no(?: thanks| thank you)?|never mind|nevermind|stop)[.! ]*$|\b(?:do not|don't|please stop) (?:book|schedule|make any changes|change anything|reschedule)\b/.test(value)
+    || /^(?:no[,.! ]+)?(?:please )?(?:do not|don't) cancel(?: (?:it|my appointment|my visit))?[.! ]*$/.test(value)
+    || /^(?:no[,.! ]+)?(?:please )?(?:discard (?:my |the |these )?(?:changes|draft)|keep (?:my |the )?(?:appointment|visit) as (?:it is|is))[.! ]*$/.test(value);
+  if (!facts.stop && !facts.ambiguous) facts.request = explicitRequest(value);
   return facts;
 }

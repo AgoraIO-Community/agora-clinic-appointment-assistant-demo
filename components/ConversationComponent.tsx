@@ -507,10 +507,13 @@ export default function ConversationComponent({
     if (!turn || turn.turnId <= lastPreferenceTurn.current) return;
     lastPreferenceTurn.current = turn.turnId;
     const facts = clinicVoicePreferences(turn.turnId, turn.text);
-    void clinicRequest({ action: 'voice_preferences', ...facts }, clinicSession).catch(() => {
+    void clinicRequest<{ reviewChanged: boolean }>({ action: 'voice_preferences', ...facts }, clinicSession).then(result => {
+      // The turn-end snapshot may have arrived before the correction.
+      if (result.reviewChanged) onClinicRefresh?.();
+    }).catch(() => {
       // Missing evidence leaves the caller free to select an offered start on screen.
     });
-  }, [captionTurns, client.uid, clinicSession]);
+  }, [captionTurns, client.uid, clinicSession, onClinicRefresh]);
 
   const reportedReply = useRef('');
   useEffect(() => {

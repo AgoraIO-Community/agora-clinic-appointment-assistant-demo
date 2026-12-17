@@ -8,7 +8,7 @@ import { containsWebAddress, normalizeVisitReason } from './clinic-intake';
 import { cancellationReview, prepareBookingReview, prepareMoveReview, updateReview } from './clinic-review';
 import { clinicSearchDateRange, type Slot, type SlotSearch } from './clinic-schedule';
 import { dateWeekday } from './clinic-dates';
-import { clarifyChoice, conflictsWithSpeech } from './clinic-voice';
+import { clarifyChoice, conflictsWithSpeech, voiceActionConflict } from './clinic-voice';
 import { findEditingSlot } from './clinic-slots';
 import { withClinicState, type ClinicState } from './clinic-store';
 
@@ -94,6 +94,8 @@ export function discardChanges(session: string, body: Record<string, unknown>) {
   return withClinicState(session, state => {
     const cal = state.call.cal;
     if (hasUnresolvedWrite(cal)) return pending;
+    const conflict = voiceActionConflict(state, body);
+    if (conflict) return conflict;
     if (body.reviewId && cal?.offer?.review?.id !== body.reviewId) return changed;
     if (body.version !== undefined && body.version !== (state.call.availabilityRequest ?? 0)) return changed;
     if (body.action === 'close_editor' && cal?.editing) {
@@ -148,6 +150,8 @@ export function prepareCancellation(session: string, body: Record<string, unknow
     const item = original.appointment;
     if (item.status === 'cancelled') return { status: 'cancelled', appointment: item };
     if (Date.parse(item.startsAt) <= Date.now()) return { status: 'appointment_changed' };
+    const conflict = voiceActionConflict(state, body, item);
+    if (conflict) return conflict;
     const existing = currentReview(state);
     if (existing?.cancel?.reference === item.reference && existing.cancel.originalSlotId === item.id) return reviewResult(existing);
     invalidate(state);
@@ -178,6 +182,10 @@ function readEdit(state: ClinicState, input: Record<string, unknown>, voice: boo
   const { cal, contact } = state.call;
   const base = editDefaults(state);
   const { saved } = base;
+  const correction = cal?.offer?.supersededReviewId;
+  // A proposal ID echoed by the model can only identify this unsaved draft.
+  // It never grants access to an appointment or authorizes confirmation.
+  if (voice && !saved && correction && input.reference === correction) delete input.reference;
   if (!contact || !base.email || !base.patientName) return { error: { status: 'contact_required' } };
   if (hasUnresolvedWrite(cal)) return { error: pending };
   if (saved && !canAccessVisit(state, saved)) return { error: { status: 'verification_required' } };
@@ -250,10 +258,13 @@ export async function prepareVisitEdit(session: string, body: Record<string, unk
         reason === null || (reason && containsWebAddress(reason)) ||
         (input.reasonForVisit !== undefined && typeof input.reasonForVisit !== 'string')) return { result: invalid };
     const details: VisitDetails = { department, visitType, reasonForVisit: reason };
-    if (voice && facts && visitType !== base.visitType && visitType !== facts.visitType) {
-      return { result: { status: 'clarification_required', message: 'Confirm the new visit type before changing it.' } };
+    if (voice && facts && ((visitType !== base.visitType && !facts.statedVisit) ||
+        (base.saved && facts.turnId >= 0 && department !== base.department && !facts.department) ||
+        (base.saved && facts.turnId >= 0 && reason !== base.reasonForVisit && facts.reasonForVisit === undefined))) {
+      return { result: { status: 'clarification_required', message: 'Ask which visit details the caller wants to change.' } };
     }
-    if (!base.target && cal.offer && input.time === undefined && input.date === undefined) {
+    const correction = cal.offer?.supersededReviewId ? cal.offer.search : undefined;
+    if (!base.target && cal.offer && !correction && input.time === undefined && input.date === undefined) {
       // Both departments share one calendar. Relabel just the existing unreserved candidates.
       updateContact(state, proposed);
       cal.offer.search = { ...cal.offer.search, department, visitType };
@@ -266,7 +277,8 @@ export async function prepareVisitEdit(session: string, body: Record<string, unk
       return { result: { status: 'intake_updated', message: 'Visit details updated. Ask for an opening. Nothing has been booked.' } };
     }
     const date = input.date ?? base.target?.date ?? cal.offer?.search.date;
-    const time = input.time ?? base.target?.time;
+    const time = input.time ?? base.target?.time ?? correction?.preferredTime;
+    if (correction && !time) return { result: clarifyChoice };
     const { min, max } = clinicSearchDateRange();
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < min || date > max ||
         !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
@@ -278,7 +290,16 @@ export async function prepareVisitEdit(session: string, body: Record<string, unk
       return { result: { status: 'staff_required', message: 'Contact the front desk to change these visit details. The original visit is unchanged.' } };
     }
     if (before && !replacing && date === before.date && time === before.time) {
-      return { result: { status: 'unchanged', message: 'Those details already match the saved appointment.' } };
+      if (!voice) return { result: { status: 'unchanged', message: 'Those details already match the saved appointment.' } };
+      // The agent may retry the edit instead of checking a lost confirmation response.
+      // Only replay the receipt for that exact reply and the still-current appointment.
+      const operation = cal.operation;
+      const hasEdit = ['visitType', 'department', 'reasonForVisit', 'date', 'time'].some(key => input[key] !== undefined);
+      if (hasEdit && facts && operation?.replyTurn === facts.turnId && operation.status === 'complete' &&
+          operation.result?.status === 'updated' && isDeepStrictEqual(operation.result.appointment, before)) {
+        return { result: { ...operation.result, message: 'The confirmed update succeeded. Report the saved appointment. No further action is needed.' } };
+      }
+      return { result: { status: 'unchanged', appointment: before, message: 'The saved appointment already has the requested details. Describe its current state only.' } };
     }
     invalidate(state);
     const version = state.call.availabilityRequest;

@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
       if (body.audience === 'voice' || !Number.isSafeInteger(body.turnId) || body.turnId < 0) {
         return response({ status: 'invalid_request' }, 400);
       }
-      await withClinicState(session, state => recordPreferences(state, body));
-      return response({ status: 'received' });
+      const reviewChanged = await withClinicState(session, state => recordPreferences(state, body));
+      return response({ status: 'received', reviewChanged: !!reviewChanged });
     }
     if (body.action === 'booking_reply' || body.action === 'confirm_review' || body.action === 'booking_decision') {
       const result = await recordClinicBookingReply(session, body);

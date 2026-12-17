@@ -2,7 +2,7 @@ import { prepareBookingReview, prepareMoveReview } from './clinic-review';
 import { availableSlots, dayFormatter, slot, checkReplacementSlot } from './clinic-slots';
 import { claimClinicChange, releaseClinicChange, replaceVisit } from './clinic-replacement';
 import { prepareVisitEdit, prepareCancellation, discardChanges, currentReview, editSnapshot, canAccessVisit, hasUnresolvedWrite, replacementEmailVerified } from './clinic-edit';
-import { voiceSearch, clarifyChoice, conflictsWithSpeech } from './clinic-voice';
+import { voiceSearch, clarifyChoice, conflictsWithSpeech, reviseTentativeOffer, voiceActionConflict } from './clinic-voice';
 import { clinicWorkspaceSnapshot, narrowVoiceOpening } from './clinic-workspace';
 import { BOOKING_QUESTION, spokenWords, matchesClinicReview, needsConsentClarification, type ClinicReviewFacts } from './clinic-consent';
 import { randomUUID } from 'node:crypto';
@@ -34,6 +34,7 @@ export type Replacement = {
 export type Operation = {
   id: string;
   reviewId?: string;
+  replyTurn?: number;
   kind: 'book' | 'reschedule' | 'cancel' | 'update';
   slotId?: string;
   reference?: string;
@@ -83,6 +84,8 @@ export type CalCallState = {
     requiresExplicitTime?: boolean;
     previousReference?: string;
     review?: VisitReview;
+    // An unbooked correction retains the requested details, never the old consent.
+    supersededReviewId?: string;
     reasonForVisit?: string;
   };
   operation?: Operation;
@@ -220,7 +223,8 @@ async function search(session: string, body: Record<string, unknown>, originalRe
     state.call.availabilityPending = state.call.availabilityRequest;
     if (cal) {
       delete cal.editing;
-      delete cal.offer;
+      // A failed lookup must not discard the caller's unsaved correction.
+      if (!cal.offer?.supersededReviewId) delete cal.offer;
     }
     delete state.call.slotChoice;
     return { requestId: state.call.availabilityRequest, search, start, facts: voice ? facts : undefined };
@@ -683,6 +687,17 @@ export async function recordClinicBookingReply(session: string, body: Record<str
     const offer = cal?.offer;
     const review = currentReview(state);
     if ((click || model) && cal?.operation?.reviewId === reviewId) return { result: { status: 'check_original' } };
+    if (model && decision === 'change' && body.audience === 'voice' && review?.id === reviewId) {
+      reviseTentativeOffer(state);
+    }
+    if (offer?.supersededReviewId && offer.supersededReviewId === reviewId) {
+      return { result: { status: decision === 'change' ? 'not_confirmed' : 'review_required',
+        message: 'The old choice is no longer valid. Check the requested change before asking for confirmation.' } };
+    }
+    if (model && decision === 'decline') {
+      const conflict = voiceActionConflict(state, body);
+      if (conflict) return { result: conflict };
+    }
     if (model && decision === 'decline' && !review && !hasUnresolvedWrite(cal)) {
       if (cal && !cal.editing && !offer?.review) {
         delete cal.offer;
@@ -768,6 +783,7 @@ export async function recordClinicBookingReply(session: string, body: Record<str
       }
       const operation: Operation = {
         id: randomUUID(), reviewId: review.id, kind: 'update', originalUid: selected.uid, reference: selected.appointment.reference,
+        replyTurn: click ? undefined : state.call.lastBookingReplyTurn,
         slotId: edit.target.id, status: 'pending', startedAt: Date.now(), replacement: edit,
       };
       cal.operation = operation;
@@ -879,7 +895,10 @@ export async function calClinicAction(session: string, body: Record<string, unkn
       case 'reset_intake': return withClinicState(session, state => {
         const cal = state.call.cal;
         if (cal?.operation && ['pending', 'uncertain'].includes(cal.operation.status)) return { status: 'outcome_unknown' };
+        const conflict = voiceActionConflict(state, body);
+        if (conflict) return conflict;
         if (cal?.changingAppointment || (cal?.foundReferences?.length && !cal.selected)) return { status: 'continue_existing_appointment', message: 'Resolve the existing appointment first. Do not start a separate booking as a fallback.' };
+        if (state.call.preferences) delete state.call.preferences.request;
         if (cal) { delete cal.draftReason; delete cal.editing; delete cal.foundReferences; delete cal.selected; delete cal.offer; delete cal.operation; }
         delete state.call.slotChoice;
         state.call.availabilityRequest = (state.call.availabilityRequest ?? 0) + 1;
