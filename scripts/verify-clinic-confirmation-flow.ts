@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import { NextRequest } from 'next/server';
 import { POST } from '../app/api/clinic/route';
 import { createClinicSession, getClinicSession } from '../lib/clinic-session';
@@ -8,8 +9,8 @@ import { matchesClinicReview } from '../lib/clinic-consent';
 import { clinicVoicePreferences } from '../lib/clinic-preferences';
 import { withClinicState } from '../lib/clinic-store';
 
-const originalNow = Date.now;
-Date.now = () => Date.parse('2026-12-10T12:00:00Z');
+// Keep Date.now() and new Date() on the same day for the booking fixtures.
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-10T12:00:00Z') });
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'local-fixture';
 process.env.CAL_API_KEY = 'offline';
 process.env.CAL_EVENT_TYPE_ID = '42';
@@ -758,7 +759,7 @@ async function main() {
     console.log('Voice time selection, complete consent, tentative changes and empty verified lookup passed.');
   } finally {
     globalThis.fetch = originalFetch;
-    Date.now = originalNow;
+    mock.timers.reset();
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

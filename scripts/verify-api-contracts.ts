@@ -85,8 +85,12 @@ async function verifyDefaultChannels(getToken: (request: NextRequest) => Promise
     assertStrict.match(await channel(), legacy);
     await fs.writeFile(marker, id);
     await fs.writeFile(binding, JSON.stringify({ operationId: id }));
+    for (const invalidTime of ['invalid', '9999999999']) {
+      await fs.writeFile('.agora-demo-install-time', invalidTime);
+      assertStrict.match(await channel(), /-unknown-o6nh7ZcyyrI-/);
+    }
     await fs.rm('.agora-demo-install-time');
-    assertStrict.match(await channel(), /^top10-clinic-appointment-[1-9]\d{9}-o6nh7ZcyyrI-[a-z0-9]{6}$/);
+    assertStrict.match(await channel(), /^top10-clinic-appointment-unknown-o6nh7ZcyyrI-[a-z0-9]{6}$/);
     console.log('RTC channel bytes: ' + Buffer.byteLength(first) + '/64; vector 550e8400-e29b-41d4-a716-446655440000 -> o6nh7ZcyyrI.');
   } finally {
     process.chdir(cwd);
