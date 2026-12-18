@@ -387,6 +387,12 @@ export default function LandingPage() {
     [agoraData],
   );
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('embed') !== 'true') return;
+    document.documentElement.dataset.recipeEmbed = 'true';
+    return () => { delete document.documentElement.dataset.recipeEmbed; };
+  }, []);
+
   const handleEndConversation = useCallback(async () => {
     if (stopInFlight.current) return;
     stopInFlight.current = true;
@@ -395,6 +401,7 @@ export default function LandingPage() {
     try {
       if (agoraData?.agentId) {
         const response = await fetch('/api/stop-conversation', {
+          keepalive: true,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agent_id: agoraData.agentId }),
@@ -428,6 +435,14 @@ export default function LandingPage() {
       setEnding(false);
     }
   }, [agoraData, rtmClient, endSession]);
+
+  // Closing the parent preview can remove the frame before a normal fetch completes.
+  useEffect(() => {
+    if (!showConversation) return;
+    const leave = () => { void handleEndConversation(); };
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [showConversation, handleEndConversation]);
 
   useEffect(() => {
     if (!showConversation || agoraData?.startedAt == null) return;
@@ -681,7 +696,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             {bookingSetup}
             <div className="demo-ended-actions">
               <Button disabled={disabled || loading} onClick={onStart}>Start again</Button>
-              <Button variant="outline" onClick={onBuild}>Build Now</Button>
+              <Button variant="outline" data-recipe-build="" onClick={onBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>
