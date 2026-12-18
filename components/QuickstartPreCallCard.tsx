@@ -73,7 +73,7 @@ export function QuickstartPreCallCard({
               )}
               {isLoading ? 'Connecting…' : scenario.startLabel}
             </Button>
-            <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
+            <Button size="lg" variant="outline" data-recipe-build="" onClick={onBuild}>Build Now</Button>
           </div>
           {error && (
             <Alert variant="destructive">
