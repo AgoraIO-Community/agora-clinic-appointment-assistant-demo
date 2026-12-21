@@ -12,6 +12,23 @@ export const metadata: Metadata = {
   title: getScenarioPresentation().name + ' | Agora',
   description: getScenarioPresentation().summary,
   alternates: { canonical: 'https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo' },
+  openGraph: {
+    type: 'website',
+    url: 'https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo',
+    siteName: 'Agora Recipes',
+    title: getScenarioPresentation().name + ' | Agora',
+    description: getScenarioPresentation().summary,
+    images: [{
+      url: 'https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp',
+      alt: getScenarioPresentation().name,
+    }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: getScenarioPresentation().name + ' | Agora',
+    description: getScenarioPresentation().summary,
+    images: ['https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp'],
+  },
   icons: {
     icon: [
       { url: '/favicon.ico' },
