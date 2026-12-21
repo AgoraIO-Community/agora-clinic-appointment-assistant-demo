@@ -7,6 +7,7 @@ import { Button } from './ui/button';
 import { DialogTrigger } from './ui/dialog';
 import type { ScenarioPresentation } from '@/lib/presentation';
 
+const recipeUrl = process.env.NEXT_PUBLIC_RECIPE_URL;
 export function ScenarioIdentity({
   scenario,
   onInspect,
@@ -89,9 +90,10 @@ export function ScenarioIdentity({
         >
           <span className="demo-tool-label">Feedback</span>
         </Button>
+        {recipeUrl ? (
         <Button asChild size="sm" variant="outline">
           <a
-            href="https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo"
+            href={recipeUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="View Recipe (opens in a new tab)"
@@ -99,6 +101,7 @@ export function ScenarioIdentity({
             View Recipe <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
           </a>
         </Button>
+        ) : null}
       </nav>
     </header>
   );

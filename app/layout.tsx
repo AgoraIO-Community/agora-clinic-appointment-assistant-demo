@@ -8,26 +8,29 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const recipeUrl = process.env.NEXT_PUBLIC_RECIPE_URL;
+const recipeCoverUrl = 'https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp';
+const presentation = getScenarioPresentation();
+
 export const metadata: Metadata = {
-  title: getScenarioPresentation().name + ' | Agora',
-  description: getScenarioPresentation().summary,
-  alternates: { canonical: 'https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo' },
+  title: presentation.name + ' | Agora',
+  description: presentation.summary,
+  ...(recipeUrl ? { alternates: { canonical: recipeUrl } } : {}),
   openGraph: {
     type: 'website',
-    url: 'https://recipes.agora.io/recipes/agora-clinic-appointment-assistant-demo',
-    siteName: 'Agora Recipes',
-    title: getScenarioPresentation().name + ' | Agora',
-    description: getScenarioPresentation().summary,
+    ...(recipeUrl ? { url: recipeUrl, siteName: 'Agora Recipes' } : {}),
+    title: presentation.name + ' | Agora',
+    description: presentation.summary,
     images: [{
-      url: 'https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp',
-      alt: getScenarioPresentation().name,
+      url: recipeCoverUrl,
+      alt: presentation.name,
     }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: getScenarioPresentation().name + ' | Agora',
-    description: getScenarioPresentation().summary,
-    images: ['https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp'],
+    title: presentation.name + ' | Agora',
+    description: presentation.summary,
+    images: [recipeCoverUrl],
   },
   icons: {
     icon: [
