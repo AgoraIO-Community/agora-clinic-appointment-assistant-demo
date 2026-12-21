@@ -1435,6 +1435,8 @@ html[data-recipe-embed] .demo-header-actions a[href^="https://recipes.agora.io/r
   display: none;
 }
 
-html[data-recipe-embed] .demo-shell .demo-header {
+html[data-recipe-embed] .demo-shell .demo-header,
+html[data-recipe-embed] .demo-shell .hm-header,
+html[data-recipe-embed] .app-shell .app-header {
   display: none;
 }
