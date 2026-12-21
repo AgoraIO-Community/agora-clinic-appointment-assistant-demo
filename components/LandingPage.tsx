@@ -387,12 +387,6 @@ export default function LandingPage() {
     [agoraData],
   );
 
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('embed') !== 'true') return;
-    document.documentElement.dataset.recipeEmbed = 'true';
-    return () => { delete document.documentElement.dataset.recipeEmbed; };
-  }, []);
-
   const handleEndConversation = useCallback(async () => {
     if (stopInFlight.current) return;
     stopInFlight.current = true;
