@@ -304,15 +304,17 @@ async function verifyStopConversationValidation() {
 async function verifyStopConversationSuccess() {
   const { POST: stopConversation } =
     await import('../app/api/stop-conversation/route');
-  const originalStopAgent = AgoraClient.prototype.stopAgent;
+  // v3: the route stops the session through client.sessions.stop({ agentSessionId }).
+  const sessionsPrototype = Object.getPrototypeOf(
+    new AgoraClient({ appId: 'x', appCertificate: 'y' }).sessions,
+  ) as { stop: (request: { agentSessionId: string }) => Promise<unknown> };
+  const originalStop = sessionsPrototype.stop;
   let stoppedAgentId: string | null = null;
 
-  AgoraClient.prototype.stopAgent = async function (
-    this: AgoraClient,
-    agentId: string,
-  ) {
-    stoppedAgentId = agentId;
-  } as typeof AgoraClient.prototype.stopAgent;
+  sessionsPrototype.stop = async function ({ agentSessionId }: { agentSessionId: string }) {
+    stoppedAgentId = agentSessionId;
+    return { agent_session_id: agentSessionId, status: 'stopping' };
+  };
 
   try {
     const request = new NextRequest(
@@ -335,10 +337,10 @@ async function verifyStopConversationSuccess() {
     );
     assert(
       stoppedAgentId === 'mock-agent-id',
-      'POST /api/stop-conversation should call stopAgent with the requested agent id',
+      'POST /api/stop-conversation should stop the requested v3 session id',
     );
   } finally {
-    AgoraClient.prototype.stopAgent = originalStopAgent;
+    sessionsPrototype.stop = originalStop;
   }
 }
 
@@ -372,21 +374,21 @@ async function verifyRealTokenLifetimes() {
     const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).pathname;
     const authorization = new Headers(init?.headers).get('Authorization');
     assert(typeof authorization === 'string' && authorization.startsWith('agora token='), 'SDK request must use server-only Agora token auth');
-    inspect(path.endsWith('/join') ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length));
-    if (path.endsWith('/join')) {
-      const body = JSON.parse(String(init?.body)) as { properties: { channel: string; agent_rtc_uid: string; token: string; llm: { max_history: number } } };
-      const { channel, agent_rtc_uid: uid, token } = body.properties;
+    inspect(path.endsWith('/sessions/ephemeral') ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length).replace(/^"|"$/g, ''));
+    if (path.endsWith('/sessions/ephemeral')) {
+      const body = JSON.parse(String(init?.body)) as { transport: { channel: string; uid: string; token: string }; agent: { pipeline: { llm: { max_history: number } } } };
+      const { channel, uid, token } = body.transport;
       const parsed = inspect('agent-rtc-rtm', token);
       assertStrict.match(uid, /^[1-9][0-9]*$/);
       assert(Number(uid) >= 10_000_000 && Number(uid) < 2 ** 31, 'Agent UID must be outside the browser range');
       assertStrict.equal(parsed.services.find(s => s.__uid)?.__uid?.toString(), uid);
       assertStrict.equal(parsed.services.find(s => s.__user_id)?.__user_id?.toString(), uid);
       agentUids.set(channel, uid);
-      assert(body.properties.llm.max_history === 50, 'SDK join payload must keep a conversation history limit of 50');
-      return Response.json({ agent_id: 'expiry-regression-agent', state: 'RUNNING' });
+      assert(body.agent.pipeline.llm.max_history === 50, 'SDK session payload must keep a conversation history limit of 50');
+      return Response.json({ agent_session_id: 'expiry-regression-agent', status: 'running', create_ts: 1 }, { status: 201 });
     }
-    assert(path.endsWith('/leave'), 'Unexpected SDK network request in offline expiry regression: ' + path);
-    return new Response(null, { status: 200 });
+    assert(path.endsWith(':stop'), 'Unexpected SDK network request in offline expiry regression: ' + path);
+    return Response.json({ agent_session_id: path.split('/').pop()!.replace(/:stop$/, ''), status: 'stopping', create_ts: 1, stop_ts: null, failure: null });
   };
   try {
     const { POST: invite } = await import('../app/api/invite-agent/route');
@@ -406,7 +408,7 @@ async function verifyRealTokenLifetimes() {
     const stopped = await stop(new Request('http://localhost/api/stop-conversation', {
       method: 'POST', body: JSON.stringify({ agent_id: 'expiry-regression-agent' }),
     }));
-    assert(stopped.status === 200, 'Real SDK stop serialization should succeed with an intercepted transport');
+    assert(stopped.status === 200, 'Real SDK v3 stop serialization should succeed with an intercepted transport');
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -83,8 +83,7 @@ async function main() {
       assert.equal(result.agent_id, 'conversation-only-agent');
       assert.equal(result.clinicSession, undefined, 'Voice-only startup must not issue a clinic capability');
       const actual = captured as unknown as Agent;
-      assert.equal(actual.advancedFeatures?.enable_rtm, true);
-      assert.equal(actual.advancedFeatures?.enable_tools, false);
+      assert.equal(actual.turnDetection?.startOfSpeech?.type, 'vad', 'v3 turn detection uses the flat startOfSpeech shape');
       assert.deepEqual(actual.llm?.tools ?? [], []);
       assert.deepEqual((sessionOptions as { remoteUids: string[] }).remoteUids, ['voice-user']);
       assert.equal(actual.instructions, getScenarioPrompt(config.id, false, clinicContact.patientName));
@@ -99,15 +98,16 @@ async function main() {
     assert.equal(result.bookingEnabled, true);
     assert.equal(typeof result.clinicSession, 'string');
     const actual = captured as unknown as Agent;
-    assert.equal(actual.advancedFeatures?.enable_tools, true);
+    assert.ok(actual.llm?.tools?.length, 'A configured tool server must add voice tools');
+    for (const tool of actual.llm?.tools ?? []) assert.match(tool.function.name, /^(?![mM][cC][pP])[A-Za-z][A-Za-z0-9]{0,63}$/, 'v3 tool names must be alphanumeric');
     const tools = actual.llm?.tools ?? [];
     assert.deepEqual(tools.map((tool) => tool.function.name), [
-      'select_clinic_opening', 'show_selected_clinic_opening',
-      'search_earliest_clinic_openings', 'search_dated_clinic_openings', 'search_clinic_schedule',
-      'book_clinic_appointment', 'edit_clinic_visit', 'show_clinic_review', 'discard_clinic_changes',
-      'respond_to_clinic_appointment_review', 'check_clinic_booking',
-      'show_current_clinic_appointment', 'prepare_clinic_reschedule', 'reset_clinic_intake',
-      'show_clinic_front_desk', 'cancel_clinic_appointment', 'request_appointment_verification', 'find_my_clinic_appointments', 'select_my_clinic_appointment',
+      'selectClinicOpening', 'showSelectedClinicOpening',
+      'searchEarliestClinicOpenings', 'searchDatedClinicOpenings', 'searchClinicSchedule',
+      'bookClinicAppointment', 'editClinicVisit', 'showClinicReview', 'discardClinicChanges',
+      'respondToClinicAppointmentReview', 'checkClinicBooking',
+      'showCurrentClinicAppointment', 'prepareClinicReschedule', 'resetClinicIntake',
+      'showClinicFrontDesk', 'cancelClinicAppointment', 'requestAppointmentVerification', 'findMyClinicAppointments', 'selectMyClinicAppointment',
     ]);
     for (const tool of tools) {
       assert.equal(tool.server.url, 'https://clinic.example.test/api/clinic');

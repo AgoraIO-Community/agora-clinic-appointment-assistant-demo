@@ -253,8 +253,8 @@ try {
   assert.equal((await call(tainted.token, booking)).status, 'outcome_unknown');
   assert.equal((await call(tainted.token, { action: 'receipt' })).appointment, null);
   const tools = getScenarioTools('https://clinic.example.test', alice.token);
-  assert.ok(tools.some(t => t.function.name === 'cancel_clinic_appointment'));
-  assert.ok(tools.some(t => t.function.name === 'find_my_clinic_appointments'));
+  assert.ok(tools.some(t => t.function.name === 'cancelClinicAppointment'));
+  assert.ok(tools.some(t => t.function.name === 'findMyClinicAppointments'));
   assert.ok(!tools.some(t => t.function.name === 'lookup_clinic_appointment_by_time'));
   console.log('Cal provider privacy, API flow, retry/reconciliation, cancellation, grant expiry and tool contracts passed.');
 } finally { globalThis.fetch = originalFetch; }

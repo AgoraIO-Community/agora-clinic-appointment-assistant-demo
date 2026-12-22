@@ -506,7 +506,7 @@ export default function LandingPage() {
       const result = await clinicRequest<{ status: string; message?: string }>({ action, ...fields }, session);
       if (activeClinicSession.current !== session) return;
       if (result.status === 'confirmation_required') {
-        void sendClinicIntent('Please use show_clinic_review to read my latest proposed changes. I have not confirmed yet.', session).catch(() => {
+        void sendClinicIntent('Please use showClinicReview to read my latest proposed changes. I have not confirmed yet.', session).catch(() => {
           if (activeClinicSession.current === session) setChoiceError('Review the changes on screen. The receptionist could not be reached.');
         });
       } else if (result.status === 'discarded') {
