@@ -8,17 +8,17 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const recipeUrl = process.env.NEXT_PUBLIC_RECIPE_URL;
+const demoUrl = process.env.NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN;
 const recipeCoverUrl = 'https://raw.githubusercontent.com/AgoraIO-Community/agora-clinic-appointment-assistant-demo/main/docs/recipe-cover.webp';
 const presentation = getScenarioPresentation();
 
 export const metadata: Metadata = {
   title: presentation.name + ' | Agora',
   description: presentation.summary,
-  ...(recipeUrl ? { alternates: { canonical: recipeUrl } } : {}),
+  ...(demoUrl ? { alternates: { canonical: demoUrl } } : {}),
   openGraph: {
     type: 'website',
-    ...(recipeUrl ? { url: recipeUrl, siteName: 'Agora Recipes' } : {}),
+    ...(demoUrl ? { url: demoUrl, siteName: 'Agora' } : {}),
     title: presentation.name + ' | Agora',
     description: presentation.summary,
     images: [{
