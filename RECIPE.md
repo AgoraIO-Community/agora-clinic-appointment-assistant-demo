@@ -84,3 +84,17 @@ When several openings match, give an exact start time or click one. Correcting a
 A clicked opening calls signed `select_slot`, which validates the current offer without booking. The browser refreshes its snapshot and delivers the returned intent through toolkit `sendText` using `APPEND`. The agent calls `show_selected_clinic_opening` before confirmation; voice choices use `select_clinic_opening`. Booking and rescheduling stay server tools. Search snapshots carry up to 224 offered openings; the model receives at most three examples plus exact contiguous windows. New searches and expired offers clear stale selections. Pending, expired and empty searches have distinct UI states. This uses event-driven snapshot recovery, without polling or reminders.
 
 The single-column UI uses week/month overview → day with six openings per page → tentative review → receipt. Unknown dates send deliberate search intent; dots mark returned openings only. The state-driven visualizer remains visible, with separately labelled You / AI receptionist transcript turns. Details expand on demand; compactness never authorizes hiding errors or restricting accessible scrolling.
+
+## Start with Agora CLI
+
+With Node.js 24, pnpm 9.15.9 and the authenticated Agora CLI, choose an existing project with RTC, Signaling and Conversational AI enabled. Replace `PROJECT_NAME` with its name.
+
+```sh
+agora init my-app --recipe agora-clinic-appointment-assistant-demo --project "PROJECT_NAME"
+cd my-app
+pnpm install --frozen-lockfile
+```
+
+Keep the CLI-generated `.env.local`. For scheduling, configure `CAL_API_KEY`, `CAL_EVENT_TYPE_ID` and the public HTTPS `AGENT_TOOL_SERVER_URL`. Use a dedicated demo calendar. Booking creates a real event and can send email. Run `pnpm run dev` and open http://localhost:3000.
+
+For an embedded preview, append `?embed=true` and delegate microphone access with `allow="microphone"` on an HTTPS iframe. Start voice explicitly. End the session before leaving. If microphone permissions or storage are blocked, open the demo in a new tab.

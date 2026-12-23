@@ -263,3 +263,17 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 The main view shows server-returned days and openings, a tentative selection, and the confirmed appointment with visit details. Choosing a time only selects a current server-validated offer; the agent still reads back the details and asks for confirmation before booking. You can agree in your own words or select **Confirm appointment**. A conditional answer never books a visit. If you correct an unbooked time or visit detail, the previous confirmation expires. Review the revised details before confirming, even if checking the new time takes another try. If you decline, the clinic clears the selection and closes the confirmation card. You can select a time again to start a new review. The transcript shows both speakers as they talk and stays available after the call. Scroll back to read earlier turns and use **Scroll to end** to follow new text. The agent summarizes actual availability windows and offers examples instead of reading the whole grid.
 
 On larger screens, the receptionist and live transcript sit beside the appointment panel. On phones, the call controls sit below the transcript. Switch between week and month, choose a day, then browse six times per page. Dots mean returned openings; unqueried dates request a fresh search. Selection review and confirmed receipt replace the calendar instead of stacking extra cards. Captions identify **You** and **AI receptionist** with a label, icon and separate accent. The calendar appears when scheduling begins. After a verification code is sent, the code field opens automatically. Small screens and enlarged text can scroll.
+
+## Start with Agora CLI
+
+With Node.js 24, pnpm 9.15.9 and the authenticated Agora CLI, choose an existing project with RTC, Signaling and Conversational AI enabled. Replace `PROJECT_NAME` with its name.
+
+```sh
+agora init my-app --recipe agora-clinic-appointment-assistant-demo --project "PROJECT_NAME"
+cd my-app
+pnpm install --frozen-lockfile
+```
+
+Keep the CLI-generated `.env.local`. For scheduling, configure `CAL_API_KEY`, `CAL_EVENT_TYPE_ID` and the public HTTPS `AGENT_TOOL_SERVER_URL`. Use a dedicated demo calendar. Booking creates a real event and can send email. Run `pnpm run dev` and open http://localhost:3000.
+
+For an embedded preview, append `?embed=true` and delegate microphone access with `allow="microphone"` on an HTTPS iframe. Start voice explicitly. End the session before leaving. If microphone permissions or storage are blocked, open the demo in a new tab.

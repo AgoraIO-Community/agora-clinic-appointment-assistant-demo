@@ -60,8 +60,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en-US" className="h-full dark agent-ui-root ui-root" data-ui-mode="dark">
-      <body className="h-full min-h-screen"><UiProviders>{children}</UiProviders></body>
+    <html lang="en-US" className="h-full dark agent-ui-root ui-root" data-ui-mode="dark" suppressHydrationWarning>
+      <body className="h-full min-h-screen">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(new URLSearchParams(location.search).get('embed')==='true')" +
+              "document.documentElement.setAttribute('data-recipe-embed','true')}catch(_){}",
+          }}
+        />
+        <UiProviders>{children}</UiProviders>
+      </body>
     </html>
   );
 }
