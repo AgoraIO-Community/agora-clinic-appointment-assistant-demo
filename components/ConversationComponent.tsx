@@ -112,6 +112,7 @@ export default function ConversationComponent({
   clinicSession,
   onActivityChange,
   onInspectionChange,
+  onSpeechPromptChange,
 }: ConversationComponentProps) {
   const client = useRTCClient();
   const remoteUsers = useRemoteUsers();
@@ -492,6 +493,21 @@ export default function ConversationComponent({
   }, [rawTranscript, client.uid, agentUID]);
 
   const captionTurns = useMemo(() => clinicCaptionTurns(transcript, agentUID, interruptedTurns), [transcript, agentUID, interruptedTurns]);
+
+  const speechPromptTranscript = useMemo(() => {
+    const latest = captionTurns.at(-1);
+    const latestAgent = captionTurns.findLast(item => item.role === 'agent');
+    const agentTurnFinished = !!latestAgent?.final && !latestAgent.interrupted;
+    return {
+      agentQuestion: agentTurnFinished ? latestAgent.text : undefined,
+      agentTurnId: agentTurnFinished ? latestAgent.turnId : undefined,
+      agentTurnFinished,
+      userSpeaking: Boolean(latest && latest.role === 'user' && latest.streaming),
+    };
+  }, [captionTurns]);
+  useEffect(() => {
+    onSpeechPromptChange?.(speechPromptTranscript);
+  }, [onSpeechPromptChange, speechPromptTranscript]);
 
   // A completed agent turn may have prepared a review even without RTM notifications.
   const lastTurn = captionTurns.at(-1);

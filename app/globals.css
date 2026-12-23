@@ -708,6 +708,44 @@ button:disabled {
   font-size: 12px;
   line-height: 20px;
 }
+.clinic-speech-prompt {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 16px;
+}
+.clinic-speech-prompt-example {
+  max-width: 30ch;
+  padding: 0 4px;
+  color: var(--clinic-link);
+  font-size: 12px;
+  line-height: 18px;
+  text-wrap: balance;
+}
+.clinic-speech-prompt-example:not(:disabled) {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: #75dce866;
+  text-underline-offset: 3px;
+}
+.clinic-speech-prompt-example:disabled {
+  cursor: default;
+}
+.clinic-speech-prompt-hint {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.demo-agent:has(.clinic-speech-prompt) .demo-agent-control,
+.demo-agent:has(.clinic-speech-prompt) .demo-signal-canvas,
+.demo-agent:has(.clinic-speech-prompt) .demo-agent-copy > h2 {
+  display: none;
+}
+.demo-agent:has(.clinic-speech-prompt) .demo-agent-copy {
+  padding-top: 24px;
+}
 .demo-workspace-session {
   grid-template-columns: minmax(0, 1fr) 240px;
   gap: 48px;

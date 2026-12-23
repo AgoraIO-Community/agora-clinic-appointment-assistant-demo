@@ -3,6 +3,7 @@ import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import type { InspectionSnapshot } from '@/lib/inspection';
 import type { RTMClient } from 'agora-rtm';
 import type { ConversationPanelProps } from '@/components/agent-ui/conversation-panel';
+import type { ClinicSpeechPromptTranscript } from '@/lib/clinic-speech-prompts';
 
 export interface AgoraTokenData {
   token: string;
@@ -55,4 +56,5 @@ export interface ConversationComponentProps {
   clinicReceipt?: ConversationPanelProps['agentRun'];
   onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;
+  onSpeechPromptChange?: (context: ClinicSpeechPromptTranscript) => void;
 }
