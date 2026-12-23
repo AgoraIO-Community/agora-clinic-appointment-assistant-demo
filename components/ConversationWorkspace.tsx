@@ -13,11 +13,13 @@ export function ConversationWorkspace({
   activity,
   scenario,
   inspection,
+  speechPrompt,
 }: {
   children: ReactNode;
   activity: AgentSignalSnapshot;
   scenario: ScenarioPresentation;
   inspection: InspectionSnapshot;
+  speechPrompt?: ReactNode;
 }) {
   const [paused, setPaused] = useState(false);
   const ready =
@@ -33,6 +35,7 @@ export function ConversationWorkspace({
     : activity.state === 'error'
       ? 'Open Inspector for details.'
       : '';
+  const hideActivityCopy = activity.state === 'idle' && !speechPrompt;
   return (
     <main
       id="main-content"
@@ -56,11 +59,12 @@ export function ConversationWorkspace({
           </div>
           <AgentSignal activity={activity} paused={paused} />
           <div
-            className={`demo-agent-copy ${activity.state === 'idle' ? 'sr-only' : ''}`}
+            className={`demo-agent-copy ${hideActivityCopy ? 'sr-only' : ''}`}
             role="status"
           >
             <h2>{copy.title}</h2>
             {description ? <p>{description}</p> : null}
+            {speechPrompt}
           </div>
         </section>
       </aside>

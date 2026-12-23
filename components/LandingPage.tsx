@@ -22,6 +22,8 @@ import { ClinicContactFields, type ClinicContact } from './ClinicContactFields';
 import { ClinicVerification, type ClinicVerificationState } from './ClinicVerification';
 import { createClinicSnapshotSync, type ClinicSnapshot } from './clinic-snapshot-sync';
 import { CLINIC_FRONT_DESK, type Appointment, type Slot, type SlotSearch } from '@/lib/clinic-schedule';
+import { ClinicSpeechPrompt } from './ClinicSpeechPrompt';
+import { getClinicSpeechSuggestions, type ClinicSpeechPromptTranscript } from '@/lib/clinic-speech-prompts';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
@@ -157,6 +159,7 @@ export default function LandingPage() {
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
+  const [speechPromptTranscript, setSpeechPromptTranscript] = useState<ClinicSpeechPromptTranscript>();
 
   const loadClinicConfig = useCallback(async (signal?: AbortSignal) => {
     setClinicConfigError(false);
@@ -267,6 +270,7 @@ export default function LandingPage() {
     setOptions([]);
     setAppointments([]);
     setVerification(undefined);
+    setSpeechPromptTranscript(undefined);
     setReceiptError(false);
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
@@ -571,10 +575,31 @@ export default function LandingPage() {
     </>,
   };
 
+  const speechPromptSuggestions = getClinicSpeechSuggestions({
+    active: showConversation,
+    ending,
+    activityState: ui.activity.state,
+    micEnabled: ui.activity.micEnabled,
+    connectionError: ui.activity.state === 'error' || agentJoinError || !!error,
+    ...(speechPromptTranscript ?? { agentTurnFinished: false, userSpeaking: false }),
+    appointment,
+    selectedSlot,
+    options,
+    search,
+    bookingReview,
+    edit,
+    pending: choicePending || availabilityPending,
+    checkingBooking,
+    operationMessage,
+    choiceError,
+    receiptError,
+  });
+
   return (
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={!clinicConfig || clinicConfigError} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
       receipt={receipt}
+      speechPrompt={<ClinicSpeechPrompt suggestions={speechPromptSuggestions} />}
       bookingEnabled={!!clinicConfig?.bookingEnabled}
       bookingSetup={<>
         <ClinicContactFields
@@ -603,6 +628,7 @@ export default function LandingPage() {
           onBuild={openBuild}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
           clinicReceipt={receipt} clinicSession={clinicSession} bookingReviewId={bookingReview?.id} onClinicRefresh={refreshReceipt}
+          onSpeechPromptChange={setSpeechPromptTranscript}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
     </ScenarioShell>
@@ -628,7 +654,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup, bookingEnabled }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup, bookingEnabled, speechPrompt }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -642,6 +668,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   receipt?: ConversationPanelProps['agentRun'];
   bookingSetup?: ReactNode;
   bookingEnabled: boolean;
+  speechPrompt?: ReactNode;
   children: ReactNode;
   business?: ReactNode;
   endedByTimeout?: boolean;
@@ -668,7 +695,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
       <Dialog open={feedbackPlacement !== null} onOpenChange={open => { if (!open) setFeedbackPlacement(null); }}>
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
-      <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
+      <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection} speechPrompt={active ? speechPrompt : undefined}>
         {active ? children : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
             {endedByTimeout && (
