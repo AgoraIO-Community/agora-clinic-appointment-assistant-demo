@@ -284,7 +284,7 @@ async function search(session: string, body: Record<string, unknown>, originalRe
         const review = prepareMoveReview(cal.offer, moving, target);
         state.call.slotChoice = target;
         return { status: 'confirmation_required', reviewId: review.id, readBack: review.readBack, selectedSlot: target,
-          message: 'The original is unchanged. Ask the returned question exactly. After consent submit this reviewId to respond_to_clinic_appointment_review.' };
+          message: 'The original is unchanged. Ask the returned question exactly. After consent submit this reviewId to respondToClinicAppointmentReview.' };
       }
       return true;
     });
@@ -292,15 +292,15 @@ async function search(session: string, body: Record<string, unknown>, originalRe
     if (typeof saved === 'object') return saved;
     if (moving && (originalReference || body.audience === 'voice') && search.date && search.preferredTime && !matches.length) {
       return { status: 'replacement_unavailable', appointment: moving, matches: false, options: options.slice(0, 3), availability: summarizeClinicAvailability(options, truncated),
-        message: 'Your original appointment is unchanged. Ask for another time. Call prepare_clinic_reschedule again for the new choice, even if an example list omitted it.' };
+        message: 'Your original appointment is unchanged. Ask for another time. Call prepareClinicReschedule again for the new choice, even if an example list omitted it.' };
     }
     let message;
     if (!matches.length) {
       message = options.length ? 'The requested time is unavailable. These are other returned Boston openings.' : 'No openings were returned. Ask for another date.';
     } else if (moving) {
-      message = 'Keep the original appointment. Ask for an exact replacement, then call prepare_clinic_reschedule. No move has been made.';
+      message = 'Keep the original appointment. Ask for an exact replacement, then call prepareClinicReschedule. No move has been made.';
     } else if (options.length > 1 && body.audience === 'voice') {
-      message = 'Summarize the start times using spokenStartTimes. Ask which time the caller wants. Once they choose, use search_clinic_schedule with date and preferredTime to narrow the selection.';
+      message = 'Summarize the start times using spokenStartTimes. Ask which time the caller wants. Once they choose, use searchClinicSchedule with date and preferredTime to narrow the selection.';
     }
     return { status: 'available', message, options: body.audience === 'voice' && search.date && matches.length ? options : options.slice(0, 3),
       matches: matches.length > 0, availability: summarizeClinicAvailability(options, truncated) };
@@ -359,7 +359,7 @@ async function book(session: string, body: Record<string, unknown>): Promise<Cal
     cal.draftReason = note;
     if (voice) state.call.slotChoice = selected;
     if (voice || !body.confirmed || !review.approved) {
-      return { result: { status: 'confirmation_required', readBack: review.readBack, reviewId: review.id, message: 'Ask the returned booking question after reading the summary. On the next caller reply, call respond_to_clinic_appointment_review with this reviewId, the entire reply and its meaning.' } };
+      return { result: { status: 'confirmation_required', readBack: review.readBack, reviewId: review.id, message: 'Ask the returned booking question after reading the summary. On the next caller reply, call respondToClinicAppointmentReview with this reviewId, the entire reply and its meaning.' } };
     }
     delete offer.review;
     const id = randomUUID();
@@ -514,7 +514,7 @@ async function lookupOwn(session: string, rescheduling = false, expectedRequest?
   if (!appointments.length) {
     return { status: 'not_found', appointments, message: 'No upcoming or pending appointments were found for the verified contact. Ask whether to book a new visit. If the caller agrees, reuse their visit and scheduling preferences and search for openings.' };
   }
-  return { status: 'found', message: selected && appointments.length > 1 ? 'Continue with the selected original appointment.' : appointments.length > 1 ? 'Several original visits match. Call select_my_clinic_appointment with the caller’s original weekday or date before searching for a replacement.' : 'Upcoming or awaiting-confirmation appointments for the verified contact.', appointments, ...(selected ? { appointment: selected } : {}) };
+  return { status: 'found', message: selected && appointments.length > 1 ? 'Continue with the selected original appointment.' : appointments.length > 1 ? 'Several original visits match. Call selectMyClinicAppointment with the caller’s original weekday or date before searching for a replacement.' : 'Upcoming or awaiting-confirmation appointments for the verified contact.', appointments, ...(selected ? { appointment: selected } : {}) };
 }
 // Resolve a spoken replacement against Cal before issuing a review. The model never derives a slot ID from a time.
 async function prepareReschedule(session: string, body: Record<string, unknown>): Promise<CalResult> {
@@ -548,7 +548,7 @@ async function prepareReschedule(session: string, body: Record<string, unknown>)
   });
   if (requestId === null) return { status: 'outcome_unknown' };
   if (requestId === 'tentative') {
-    return { status: 'clarification_required', message: 'That time was only proposed. Ask if the caller wants a different opening for this visit or wants to look up an existing booking. For a new time, keep the visit details and search again. For an existing visit use find_my_clinic_appointments with purpose reschedule.' };
+    return { status: 'clarification_required', message: 'That time was only proposed. Ask if the caller wants a different opening for this visit or wants to look up an existing booking. For a new time, keep the visit details and search again. For an existing visit use findMyClinicAppointments with purpose reschedule.' };
   }
   if (facts && conflictsWithSpeech(input, facts)) return clarifyChoice;
   if (facts?.original) {
@@ -575,7 +575,7 @@ async function prepareReschedule(session: string, body: Record<string, unknown>)
       input.visitType || input.department || input.reasonForVisit !== undefined)) {
     return prepareVisitEdit(session, { audience: 'voice', input: { ...input, reference: appointment.reference, version: requestId } });
   }
-  if (!date || !time) return { status: 'clarification_required', appointment, message: 'Ask for the missing replacement date or time, then call prepare_clinic_reschedule again.' };
+  if (!date || !time) return { status: 'clarification_required', appointment, message: 'Ask for the missing replacement date or time, then call prepareClinicReschedule again.' };
   const searchInput = { date, preferredTime: time, department: appointment.department, visitType: appointment.visitType };
   if (!normalizedSearch(searchInput)) return { status: 'invalid_request', message: 'Ask for a valid replacement date and time.' };
   if (String(date) < dayFormatter.format(new Date(Date.now()))) {
@@ -595,7 +595,7 @@ async function change(session: string, body: Record<string, unknown>, kind: 'res
   const start = await withClinicState(session, state => {
     const cal = state.call.cal ??= initial();
     const selected = cal.selected ? cal.appointments[cal.selected] : undefined;
-    if (!selected || selected.appointment.reference !== input.reference) return { result: { status: 'not_found', message: 'Use find_my_clinic_appointments with the original weekday/date, then search a replacement. No move was requested.' } };
+    if (!selected || selected.appointment.reference !== input.reference) return { result: { status: 'not_found', message: 'Use findMyClinicAppointments with the original weekday/date, then search a replacement. No move was requested.' } };
     if (!selected.createdHere && selected.email !== verified) return { result: { status: 'verification_required' } };
     if (cal.operation && ['pending', 'uncertain'].includes(cal.operation.status)) return { result: { status: 'outcome_unknown' } };
     if (kind === 'reschedule' && state.call.slotChoice && state.call.slotChoice.id !== input.slotId) return { result: { status: 'selection_changed', message: 'The selected opening changed. Read the current selection and confirm it again.' } };

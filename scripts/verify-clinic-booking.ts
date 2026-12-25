@@ -37,9 +37,9 @@ try {
   const token = createClinicSession();
   const tools = getScenarioTools('https://clinic.example.test', token);
   for (const [name, args] of [
-    ['search_earliest_clinic_openings', { department: 'adult', visitType: 'general_consultation' }],
-    ['search_dated_clinic_openings', { department: 'adult', visitType: 'general_consultation', date: day, period: 'any' }],
-    ['search_clinic_schedule', { input: { department: 'adult', visitType: 'general_consultation', date: day, preferredTime: '09:00' } }],
+    ['searchEarliestClinicOpenings', { department: 'adult', visitType: 'general_consultation' }],
+    ['searchDatedClinicOpenings', { department: 'adult', visitType: 'general_consultation', date: day, period: 'any' }],
+    ['searchClinicSchedule', { input: { department: 'adult', visitType: 'general_consultation', date: day, preferredTime: '09:00' } }],
   ] as const) {
     const tool = tools.find(item => item.function.name === name)!;
     const body = { ...tool.server.body } as Record<string, unknown>;

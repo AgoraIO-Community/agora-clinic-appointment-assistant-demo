@@ -69,7 +69,7 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
       return { status: 'selection_unavailable', message: 'Choose an opening from the current availability.' };
     }
     if (voice && offer.options.length > 1 && state.call.slotChoice?.id !== selectedSlot.id) {
-      return { status: 'clarification_required', message: 'Several openings match. Ask which start time the caller wants. If already stated, use search_clinic_schedule with the exact date and preferredTime before selecting. They can also click an opening.' };
+      return { status: 'clarification_required', message: 'Several openings match. Ask which start time the caller wants. If already stated, use searchClinicSchedule with the exact date and preferredTime before selecting. They can also click an opening.' };
     }
     const cal = state.call.cal!;
     if (cal.editing) return { status: 'editing', message: 'Finish editing on screen or discard these changes first.' };
@@ -94,7 +94,7 @@ export function selectClinicOpening(session: string, slotId?: unknown, voice = f
       ...(review ? { reviewId: review.id, readBack: review.readBack } : {}),
       ...(cal.changingAppointment && existing ? { originalReference: existing.reference, originalDateTime: formatSlot(existing) } : {}),
       status: 'selected', selectedSlot, department: offer.search.department, visitType: offer.search.visitType,
-      message: review ? 'This is a tentative selection. Read readBack verbatim, including the patient name. Wait for explicit consent. Send the complete answer with this reviewId to respond_to_clinic_appointment_review.' :
+      message: review ? 'This is a tentative selection. Read readBack verbatim, including the patient name. Wait for explicit consent. Send the complete answer with this reviewId to respondToClinicAppointmentReview.' :
         'This selection does not change an appointment. For a move, prepare a review of a different opening for the selected original visit.',
       agentMessage: `I selected ${formatSlot(selectedSlot)} on the appointment screen. Please check my current selected opening and review it with me. I have not confirmed a booking or time change yet.`,
     };

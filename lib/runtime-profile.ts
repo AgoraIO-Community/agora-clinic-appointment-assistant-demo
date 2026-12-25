@@ -4,7 +4,7 @@ export const RUNTIME_PROFILE = {
   reasoning: { provider: 'OpenAI', model: 'gpt-4.1-mini' },
   synthesis: {
     provider: 'MiniMax',
-    model: 'speech_2_6_turbo',
+    model: 'speech-2.6-turbo',
     voice: 'English_captivating_female1',
   },
 } as const;
