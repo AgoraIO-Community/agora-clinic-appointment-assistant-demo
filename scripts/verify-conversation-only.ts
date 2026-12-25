@@ -90,6 +90,22 @@ async function main() {
       assert.equal(actual.instructions, getScenarioPrompt(config.id, false, clinicContact.patientName));
     }
     process.env.AGENT_TOOL_SERVER_URL = 'https://clinic.example.test';
+    const noContactResponse = await POST(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST', body: JSON.stringify({ requester_id: 'voice-user', channel_name: 'voice-tools-without-contact' }),
+    }));
+    assert.equal(noContactResponse.status, 200);
+    const noContact = await noContactResponse.json();
+    assert.equal(noContact.bookingEnabled, true);
+    assert.equal(typeof noContact.clinicSession, 'string');
+    assert.equal((await (await getClinicConfig()).json()).contactRequired, false);
+    const { POST: clinic } = await import('../app/api/clinic/route');
+    const savedContact = await clinic(new NextRequest('http://localhost/api/clinic', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + noContact.clinicSession },
+      body: JSON.stringify({ action: 'set_contact', patientName: 'Saved Caller', email: 'saved@example.test' }),
+    }));
+    assert.equal(savedContact.status, 200);
+    assert.equal((await savedContact.json()).status, 'contact_updated');
     const response = await POST(new NextRequest('http://localhost/api/invite-agent', {
       method: 'POST',
       body: JSON.stringify({ clinicContact, requester_id: 'voice-user', channel_name: 'voice-tools-channel' }),
@@ -124,7 +140,7 @@ async function main() {
     assert.ok(canonicalAgent.llm?.tools?.length);
     for (const tool of canonicalAgent.llm!.tools!) assert.equal(tool.server.url, 'https://tools.example.test/api/clinic');
     assert.equal((await (await getClinicConfig()).json()).bookingEnabled, true);
-    assert.equal(starts, 4);
+    assert.equal(starts, 5);
   } finally {
     Agent.prototype.createSession = originalCreate;
     if (originalOrigin === undefined) delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;

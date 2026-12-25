@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
     calConfig();
-    const contactErrors = getClinicContactErrors(body.clinicContact);
+    const contactErrors = body.clinicContact ? getClinicContactErrors(body.clinicContact) : undefined;
     if (contactErrors) {
       return NextResponse.json({ error: contactErrors.patientName ?? contactErrors.email }, { status: 400 });
     }

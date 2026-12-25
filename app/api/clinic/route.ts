@@ -3,7 +3,8 @@ import { getClinicSession } from '@/lib/clinic-session';
 import { CLINIC_FRONT_DESK, CLINIC_TIME_ZONE, formatSlot, type Appointment, type Slot } from '@/lib/clinic-schedule';
 import { calConfig } from '@/lib/cal-provider';
 import { calClinicAction, getCalReceipt, recordClinicBookingReply } from '@/lib/clinic-cal';
-import { getClinicVerificationSummary, handleClinicIdentityAction } from '@/lib/clinic-identity';
+import { getClinicVerificationSummary, handleClinicIdentityAction, setClinicIdentityContact } from '@/lib/clinic-identity';
+import { getClinicContactErrors } from '@/lib/clinic-intake';
 import { notifyClinicChange } from '@/lib/clinic-events';
 import { withClinicState } from '@/lib/clinic-store';
 import { recordPreferences } from '@/lib/clinic-voice';
@@ -29,6 +30,14 @@ export async function POST(request: NextRequest) {
     const session = getClinicSession(request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
     if (!session) return response({ error: 'The session has expired.' }, 401);
     calConfig();
+    if (body.action === 'set_contact') {
+      const contact = { patientName: typeof body.patientName === 'string' ? body.patientName : '', email: typeof body.email === 'string' ? body.email : '' };
+      const errors = getClinicContactErrors(contact);
+      if (errors) return response({ status: 'invalid_contact', error: errors.patientName ?? errors.email }, 400);
+      await setClinicIdentityContact(session, contact);
+      await notifyClinicChange(session);
+      return response({ status: 'contact_updated' });
+    }
     if (body.action === 'voice_preferences') {
       if (body.audience === 'voice' || !Number.isSafeInteger(body.turnId) || body.turnId < 0) {
         return response({ status: 'invalid_request' }, 400);

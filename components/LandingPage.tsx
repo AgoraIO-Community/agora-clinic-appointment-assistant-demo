@@ -99,6 +99,8 @@ export default function LandingPage() {
   const [clinicConfig, setClinicConfig] = useState<ClinicConfig>();
   const [clinicConfigError, setClinicConfigError] = useState(false);
   const [contact, setContact] = useState<ClinicContact>({ patientName: '', email: '' });
+  const [contactSaving, setContactSaving] = useState(false);
+  const [contactSaveError, setContactSaveError] = useState('');
   const verifiedContact = useRef<{ email: string; expiresAt: number } | undefined>(undefined);
   const [showContactErrors, setShowContactErrors] = useState(false);
   const clinicContact = { patientName: contact.patientName.trim(), email: contact.email.trim() };
@@ -351,6 +353,30 @@ export default function LandingPage() {
       console.error('Error starting conversation:', err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const saveContactForAppointment = async () => {
+    if (!clinicSession || contactSaving) return;
+    if (contactErrors) {
+      setShowContactErrors(true);
+      return;
+    }
+    const session = clinicSession;
+    setContactSaving(true);
+    setContactSaveError('');
+    try {
+      const result = await clinicRequest<{ status: string; error?: string }>({
+        action: 'set_contact', patientName: clinicContact.patientName, email: clinicContact.email,
+      }, session);
+      if (result.status !== 'contact_updated') throw new Error(result.error || 'Could not save the appointment contact.');
+      setShowContactErrors(false);
+      refreshReceipt();
+      await sendClinicIntent('I saved my contact details on screen. Use the current contact for my appointment request.', session);
+    } catch (error) {
+      if (activeClinicSession.current === session) setContactSaveError(error instanceof Error ? error.message : 'Could not save the appointment contact.');
+    } finally {
+      if (activeClinicSession.current === session) setContactSaving(false);
     }
   };
 
@@ -610,12 +636,19 @@ export default function LandingPage() {
       receipt={receipt}
       speechPrompt={<ClinicSpeechPrompt suggestions={speechPromptSuggestions} />}
       bookingEnabled={!!clinicConfig?.bookingEnabled}
+      activeBookingSetup={showConversation && clinicConfig?.bookingEnabled ? <section className="clinic-active-contact" aria-label="Appointment contact">
+        <h2>Contact for this appointment</h2>
+        <ClinicContactFields contact={contact} onChange={value => { setContact(value); setContactSaveError(''); }} disabled={contactSaving} bookingEnabled optional errors={showContactErrors ? contactErrors : undefined} />
+        <Button type="button" disabled={contactSaving} onClick={() => void saveContactForAppointment()}>{contactSaving ? 'Saving…' : 'Save contact for appointment'}</Button>
+        {contactSaveError && <p role="alert">{contactSaveError}</p>}
+      </section> : undefined}
       bookingSetup={<>
         <ClinicContactFields
           contact={contact}
           onChange={setContact}
           disabled={isLoading || !clinicConfig || clinicConfigError}
           bookingEnabled={!!clinicConfig?.bookingEnabled}
+          optional
           errors={showContactErrors ? contactErrors : undefined}
         />
         {clinicConfigError ? (
@@ -663,7 +696,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup, bookingEnabled, speechPrompt }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false, receipt, bookingSetup, activeBookingSetup, bookingEnabled, speechPrompt }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -676,6 +709,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onCloseBuildAutoFocus: (event: Event) => void;
   receipt?: ConversationPanelProps['agentRun'];
   bookingSetup?: ReactNode;
+  activeBookingSetup?: ReactNode;
   bookingEnabled: boolean;
   speechPrompt?: ReactNode;
   children: ReactNode;
@@ -705,7 +739,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection} speechPrompt={active ? speechPrompt : undefined}>
-        {active ? children : inspection.lifecycle === 'ended' ? (
+        {active ? <>{children}{activeBookingSetup}</> : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
             {endedByTimeout && (
               <p className="demo-note" role="status">
