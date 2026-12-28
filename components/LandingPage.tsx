@@ -1,6 +1,5 @@
 'use client';
 
-import { observeRecipePreview } from '@/lib/recipe-embed';
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
@@ -727,7 +726,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
   return (
-    <div ref={active ? undefined : observeRecipePreview} className="demo-shell">
+    <div className="demo-shell">
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}

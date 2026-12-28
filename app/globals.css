@@ -1490,9 +1490,3 @@ html[data-recipe-embed] .demo-shell .hm-header,
 html[data-recipe-embed] .app-shell .app-header {
   display: none;
 }
-
-/* Let the recipe host measure content even when the previous frame was taller. */
-html[data-recipe-embed] .demo-shell[data-recipe-fit],
-html[data-recipe-embed] .demo-shell[data-recipe-fit] .demo-workspace-ready {
-  min-height: 0;
-}
