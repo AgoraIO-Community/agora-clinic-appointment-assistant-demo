@@ -30,7 +30,7 @@ A clinic reception voice AI demo built with Agora and Next.js. Ask about a ficti
 - **Private returning visits:** verify your booking email with a short code to find your appointments without remembering a reference.
 - **Appointment summary:** see server-confirmed status and available times in the conversation. Bookings are saved by Cal.com; the browser does not create a second calendar event.
 - **Appointment workspace and captions:** compare openings and tentative versus confirmed details while following live speech or reviewing earlier turns.
-- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
+- **Feedback:** after a call, tell us how it went and what you want to build. When you open the demo directly, you can also choose **Don't see your use case?** under the start button. The embedded preview hides that link. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
